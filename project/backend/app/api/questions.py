@@ -1,4 +1,4 @@
-"""Questions: search, detail, tags, delete, new Answers (`/questions`). T05, T09.
+"""Questions: search, detail, tags, delete, new Answers (`/questions`). T05, T09, T23.
 
 Routes carry their full path; main.py includes this router with no prefix. No business logic here:
 routes call `TeacherBank` and serialise. Deleted and merged Questions answer 404.
@@ -8,6 +8,7 @@ import uuid
 
 from fastapi import APIRouter, Response
 
+from app.agent.drafting import draft_answer
 from app.api import schemas, serializers
 from app.api.schemas import AnswerStyle, VerificationStatus
 from app.auth.deps import Bank, CurrentAction
@@ -75,9 +76,16 @@ async def create_answer(
     bank: Bank,
     action: CurrentAction,
 ) -> schemas.Answer:
-    """The Teacher's own Answer: Save & Approve (`approve: true`) or Save as Unverified."""
+    """The Teacher's own Answer: Save & Approve (`approve: true`) or Save as Unverified.
+
+    With `draft: true`, "Draft with AI": an Unverified AI Answer written by one model call (T23).
+    """
     if body.draft:
-        raise AppError(501, "not_yet", "Draft with AI isn't available yet.")  # T23
+        answer = await draft_answer(
+            bank.session, bank.teacher_id, question_id, body.style, body.custom_style_name
+        )
+        await bank.session.commit()
+        return await serializers.answer_out_loaded(bank.session, answer)
     if body.body is None or not body.body.strip():
         raise AppError(422, "validation_error", "body: Write the Answer before saving.")
     answer = await bank.save_answer(
