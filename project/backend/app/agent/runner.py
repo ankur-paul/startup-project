@@ -56,8 +56,13 @@ TOOL_STATUS = {
     "add_draft_answer": WRITING,
     "revise_draft_answer": WRITING,
     "web_search": SEARCHING_WEB,
+    "code_execution": SEARCHING_WEB,
 }
-"""The status line shown while a tool call (ours or the server's) streams in. Others show none."""
+"""The status line shown while a tool call (ours or the server's) streams in. Others show none.
+
+`code_execution` is web search's own filtering step: we don't declare code execution, but
+`web_search_20260209` runs code on the server that searches and filters the results.
+"""
 
 SITES_NOTE_PREFIX = "The Teacher's preferred websites:"
 
