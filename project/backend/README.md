@@ -65,6 +65,15 @@ docker compose exec api python -m app.cli set-password --email t@example.com   #
 the Teacher as `teacher: CurrentTeacher` and the database as `session: DbSession`. In tests, use `auth_client`
 and `teacher` from `tests/fixtures/auth.py`.
 
+A route that changes an Answer or a Question takes `bank: Bank` and `action: CurrentAction` from `app/auth/deps.py`
+and passes the action to `TeacherBank`. `teacher_action` is the only code that issues a `TeacherAction` (ADR 0001).
+
+## Demo bank
+
+```bash
+docker compose exec api python -m app.cli seed-demo   # 12 chemistry Questions; safe to run again
+```
+
 ## Where code goes
 
 | Path | What |
