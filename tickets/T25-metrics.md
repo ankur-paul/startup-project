@@ -1,5 +1,5 @@
 # T25 — Trial metrics
-**Status:** TODO
+**Status:** DONE
 **Prereqs:** T03 · **Branch:** t25-metrics
 
 ## Goal
@@ -20,6 +20,14 @@ Paths under `project/backend/`.
 
 ## Details
 - The T03 "auth required everywhere" test must list `/admin/metrics` as an exception with its own token test.
+- Done as built: `metrics_cost_daily` holds token sums only; `/admin/metrics` multiplies them by the `PRICE_*`
+  settings, so a price change needs no migration. Cache writes cost 1.25 × input (A20).
+- Done as built: days and weeks are in IST, Monday weeks (A19). Reuse counts each Answer once per Paper per week
+  (A21). Edits before approve use the first approval, even if it was later revoked and approved again.
+- Done as built: `fuzzystrmatch` is in the pgvector image's contrib, so `levenshtein` runs in SQL; the migration
+  creates the extension. No Python fallback.
+- Done as built: the Check ran on hand-inserted rows (`seed-demo` and export come in later tickets): all five keys
+  came back with numbers, and no token gave 401.
 
 ## Tests
 - `tests/test_metrics.py`: insert a small hand-made history (Answers, versions, events, Papers, exports,
@@ -30,6 +38,6 @@ After `seed-demo` and one export: `curl -H "X-Admin-Token: $ADMIN_TOKEN" localho
 five metrics with numbers.
 
 ## Done when
-- [ ] Five metric views and the admin endpoint exist
-- [ ] Numbers match a hand-made history in tests
-- [ ] Committed: `T25: trial metrics`
+- [x] Five metric views and the admin endpoint exist
+- [x] Numbers match a hand-made history in tests
+- [x] Committed: `T25: trial metrics`
