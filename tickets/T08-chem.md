@@ -1,5 +1,5 @@
 # T08 — chem.py: \ce{} to Pandoc Markdown and back
-**Status:** TODO
+**Status:** DONE
 **Prereqs:** T01 · **Branch:** t08-chem
 
 ## Goal
@@ -22,6 +22,15 @@ Paths under `project/backend/`.
 - Use a small tokenizer rather than one big regex; nested braces inside `\ce{}` are allowed.
 - The round trip must hold for every table case: `pandoc_to_ce(ce_to_pandoc(x)) == x` when `x` is a single
   `\ce{}` expression.
+- Done as built:
+  - The table has 32 cases, all with a subscript, charge or arrow. A `\ce{}` without any (`\ce{NaCl}`) comes
+    back from Word as plain `NaCl`, since nothing marks it as chemistry; other spellings (`SO4^{2-}`, a state as
+    its own token) convert forward but come back in the canonical form (`SO4^2-`). Both are tested one way.
+  - `pandoc_to_ce` joins species only through `+` or an arrow, and needs a real element symbol, so `In H~2~O`
+    gives `In \ce{H2O}` and units like `K^−1^` or `cm^3^` stay plain. It reads Pandoc's escaped brackets
+    (`\[Cu…\]`) and a reaction broken by a line wrap; T14 should still read with `--wrap=none`.
+  - Bonds `-` and `=` inside a formula pass through both ways (`CH3-CH3`); electrons `e-` ↔ `e^−^`.
+  - Extra test: the whole table goes Markdown → `.docx` → Markdown through Pandoc and comes back unchanged.
 
 ## Tests
 - `tests/papers/test_chem.py`: a parametrised table of at least 25 `\ce{}` inputs → expected Pandoc Markdown
@@ -34,6 +43,6 @@ Paths under `project/backend/`.
 print(ce_to_pandoc(r'\ce{2H2 + O2 -> 2H2O}'))"` prints `2H~2~ + O~2~ → 2H~2~O`.
 
 ## Done when
-- [ ] `ce_to_pandoc` and `pandoc_to_ce` pass the table in both directions
-- [ ] A converted formula shows as a real subscript in a generated `.docx`
-- [ ] Committed: `T08: chem conversion`
+- [x] `ce_to_pandoc` and `pandoc_to_ce` pass the table in both directions
+- [x] A converted formula shows as a real subscript in a generated `.docx`
+- [x] Committed: `T08: chem conversion`
