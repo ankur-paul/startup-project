@@ -9,6 +9,9 @@
 - appends the reply's content blocks unchanged, then the tool results when tools ran;
 - commits, so a turn that fails later keeps the replies before it.
 
+Before the first request it adds a `system` message with the Teacher's preferred websites when
+they differ from the last ones this conversation was told (§6.3), so the system prompt stays fixed.
+
 It always ends with a `DoneEvent`. A refusal, a reply cut off at `max_tokens`, or a failed call
 send an `ErrorEvent` first.
 
@@ -31,6 +34,7 @@ from app.agent.events import ChatEvent, DoneEvent, ErrorEvent, StatusEvent, Text
 from app.agent.models import MessageRole
 from app.agent.prompt import SYSTEM_PROMPT
 from app.agent.tools import make_tools
+from app.bank.models import Teacher
 from app.bank.service import AgentBank
 from app.config import get_settings
 
@@ -45,13 +49,22 @@ CUT_OFF_TOOL_RESULT = "Not run: the reply was cut off before this call finished.
 
 SEARCHING = "Searching your bank…"
 WRITING = "Writing an answer…"
+SEARCHING_WEB = "Searching the web…"
 TOOL_STATUS = {
     "search_bank": SEARCHING,
     "get_question": SEARCHING,
     "add_draft_answer": WRITING,
     "revise_draft_answer": WRITING,
+    "web_search": SEARCHING_WEB,
+    "code_execution": SEARCHING_WEB,
 }
-"""The status line shown while a tool call streams in. Tools not listed show none."""
+"""The status line shown while a tool call (ours or the server's) streams in. Others show none.
+
+`code_execution` is web search's own filtering step: we don't declare code execution, but
+`web_search_20260209` runs code on the server that searches and filters the results.
+"""
+
+SITES_NOTE_PREFIX = "The Teacher's preferred websites:"
 
 
 @dataclass
@@ -66,7 +79,7 @@ def request_params() -> dict[str, Any]:
     """Everything sent on each request except `messages` and `tools`.
 
     Nothing here changes per request, so the prefix caches (§6.6). Refusals fall back to another
-    model on the server (§6.1). T22 adds the web search tool.
+    model on the server (§6.1).
     """
     settings = get_settings()
     return {
@@ -81,9 +94,57 @@ def request_params() -> dict[str, Any]:
     }
 
 
+def web_search_tool() -> dict[str, Any]:
+    """The server's web search, limited to `WEB_SEARCH_MAX_USES` searches per request (§6.6)."""
+    return {
+        "type": "web_search_20260209",
+        "name": "web_search",
+        "max_uses": get_settings().WEB_SEARCH_MAX_USES,
+    }
+
+
 def build_tools(ctx: TurnContext) -> list[Any]:
     """The agent's tools for this turn. They only ever get an `AgentBank` (ADR 0001)."""
     return make_tools(ctx, AgentBank(ctx.session, ctx.teacher_id))
+
+
+def sites_note(sites: list[str]) -> str:
+    """The system message that tells the model the Teacher's preferred websites."""
+    if not sites:
+        return f"{SITES_NOTE_PREFIX} none."
+    return f"{SITES_NOTE_PREFIX} {', '.join(sites)}. Search these first with `site:`."
+
+
+def _last_sites_note(messages: list[dict[str, Any]]) -> str | None:
+    for message in reversed(messages):
+        content = message["content"]
+        if (
+            message["role"] == "system"
+            and isinstance(content, str)
+            and content.startswith(SITES_NOTE_PREFIX)
+        ):
+            return content
+    return None
+
+
+async def _add_sites_note(ctx: TurnContext, messages: list[dict[str, Any]]) -> None:
+    """Append the preferred websites as a `system` message when they changed (§6.3).
+
+    It goes after the Teacher's new message: the API takes a system message only after a user
+    message. When the history ends any other way (e.g. a Match decision's system message), the note
+    waits for the next turn.
+    """
+    if not messages or messages[-1]["role"] != MessageRole.user:
+        return
+    teacher = await ctx.session.get(Teacher, ctx.teacher_id)
+    sites = teacher.preferred_sites if teacher is not None else []
+    last = _last_sites_note(messages)
+    note = sites_note(sites)
+    if note == last or (last is None and not sites):
+        return
+    await history.append(ctx.session, ctx.conversation_id, MessageRole.system, note)
+    await ctx.session.commit()
+    messages.append({"role": MessageRole.system.value, "content": note})
 
 
 def _content(message: Any) -> list[dict[str, Any]]:
@@ -114,9 +175,10 @@ async def run_turn(ctx: TurnContext) -> None:
     runner = None
     try:
         messages = await history.load(session, ctx.conversation_id)
+        await _add_sites_note(ctx, messages)
         runner = llm.get_client().beta.messages.tool_runner(
             **request_params(),
-            tools=build_tools(ctx),
+            tools=[*build_tools(ctx), web_search_tool()],  # web search last: a fixed order caches
             messages=messages,
             stream=True,
             thread=False,
@@ -126,7 +188,10 @@ async def run_turn(ctx: TurnContext) -> None:
             async for event in stream:
                 if event.type == "content_block_delta" and event.delta.type == "text_delta":
                     await _emit(ctx, TextDeltaEvent(text=event.delta.text))
-                elif event.type == "content_block_start" and event.content_block.type == "tool_use":
+                elif event.type == "content_block_start" and event.content_block.type in (
+                    "tool_use",
+                    "server_tool_use",
+                ):
                     status = TOOL_STATUS.get(event.content_block.name)
                     if status is not None:
                         await _emit(ctx, StatusEvent(text=status))
