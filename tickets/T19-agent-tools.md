@@ -1,5 +1,5 @@
 # T19 — Agent tools and system prompt
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** T09, T18 · **Branch:** t19-agent-tools
 
 ## Goal
