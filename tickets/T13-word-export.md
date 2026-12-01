@@ -1,5 +1,5 @@
 # T13 — Word template, export and preview
-**Status:** TODO
+**Status:** DONE
 **Prereqs:** T08, T11 · **Branch:** t13-word-export
 
 ## Goal
@@ -33,6 +33,29 @@ Paths under `project/backend/app/papers/`.
 - Pandoc runs in `asyncio.to_thread` (A8). Maths in `$…$` is left to Pandoc (Word equations).
 - The custom-style divs are the contract the own-format reader (T14) relies on. Write the paragraph-style layout in
   the module docstring so T14 can follow it.
+- Done as built:
+  - The 409 `unverified_items` carries only code and message ("N Questions in this Paper don't have a Verified
+    Answer yet."), as T02 decided; the UI gets the list from `export-check`. It fires for the same items
+    `export-check` lists, so a missing Answer counts too. With the flag, such a Question goes out alone: no Answer
+    Style or Answer paragraph in the Answer Key.
+  - `cc-format=1` is set by Pandoc (`--metadata`), which writes unknown metadata to `docProps/custom.xml`;
+    `python-docx` 1.2 has no custom-property API. `read_cc_format(path)` reads it back for T14.
+  - `PaperService.export(paper_id, accept_unverified)` takes no action: `export_unreviewed` is a system event.
+    `render_docx` also takes `kind` for the Subtitle ("Question Paper" / "Answer Key"); `build_markdown` takes
+    `local_images` (off for the Preview, which keeps `/files/uploads/…` URLs).
+  - Post-processing restyles every paragraph after the first `CC …` one to its block's style (Pandoc gives list
+    items `Compact`); what follows an Answer Style paragraph is always `CC Answer`, even an Answer that starts with
+    a list. List items keep Word numbering. Layout and `STYLE_LABELS` are in the `docx_export.py` docstring.
+  - Markdown is `markdown-raw_html-raw_attribute-raw_tex-implicit_figures`: no raw HTML in the Preview, and no
+    caption paragraph from an image's alt text (T14 would read it as Answer text). Only uploaded images are read
+    from disk; any other image becomes a link, so Pandoc never fetches a URL.
+  - Files are `exports/<title-slug>-<8 hex>-questions.docx` and `…-answer-key.docx`; `paper_export` stores those
+    names. Items record `status` as it was when the Answer went out (`unverified`, not `used_unreviewed`), which
+    the T25 reuse view reads.
+  - Template: Cambria 11.5 pt, A4, 2.5 cm margins, black headings; header has `CENTRE_NAME` left and the title
+    right, footer "Page N of M".
+  - Check run on the dev bank with an API container on port 8013: 409, then two URLs; LibreOffice shows numbered
+    Questions, subscripts and the header; the step-by-step Answer became `used_unreviewed`.
 
 ## Tests
 - `tests/papers/test_export.py`: all Verified → both files exist and open in `python-docx`; the Question Paper has
@@ -47,7 +70,7 @@ After `seed-demo`, build a Paper with one Unverified item: `POST /papers/<id>/ex
 subscripts, header with the centre name; that Answer is now `used_unreviewed`.
 
 ## Done when
-- [ ] `reference.docx` and its generator script are committed
-- [ ] Export makes both files, enforces the 409, and marks Used Unreviewed in one transaction
-- [ ] Preview returns HTML for both documents
-- [ ] Committed: `T13: word export and preview`
+- [x] `reference.docx` and its generator script are committed
+- [x] Export makes both files, enforces the 409, and marks Used Unreviewed in one transaction
+- [x] Preview returns HTML for both documents
+- [x] Committed: `T13: word export and preview`
