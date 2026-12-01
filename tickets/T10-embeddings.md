@@ -1,5 +1,5 @@
 # T10 — Embeddings and meaning search
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** T07, T09 · **Branch:** t10-embeddings
 
 ## Goal
