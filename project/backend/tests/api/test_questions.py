@@ -1,4 +1,4 @@
-"""`/questions`: list and filters, detail, tags, delete (T05)."""
+"""`/questions`: list, filters and search, detail, tags, delete (T05, T09)."""
 
 import uuid
 
@@ -136,6 +136,30 @@ async def test_list_is_newest_first_with_filters(auth_client, api_bank, api_agen
     bad = await auth_client.get("/questions", params={"status": "approved"})
     assert bad.status_code == 422
     assert bad.json()["error"]["code"] == "validation_error"
+
+
+async def test_q_searches_best_first_with_filters(auth_client, api_bank, api_action):
+    methyl = await api_bank.create_question(
+        r"Why does methyl bromide, \ce{CH3Br}, react by SN2?", MANUAL, chapter="Haloalkanes"
+    )
+    tert = await api_bank.create_question(
+        r"Explain why tert-butyl bromide, \ce{(CH3)3CBr}, undergoes SN1 hydrolysis.",
+        MANUAL,
+        chapter="Haloalkanes",
+    )
+    await api_bank.create_question("Define aldol condensation.", MANUAL, chapter="Aldehydes")
+
+    async def ids(**params) -> list[str]:
+        response = await auth_client.get("/questions", params=params)
+        assert response.status_code == 200
+        return [q["id"] for q in response.json()]
+
+    assert (await ids(q="t-butyl bromide"))[0] == str(tert.id)
+    assert await ids(q="t-butyl bromide", chapter="Aldehydes") == []
+    assert await ids(q="SN2") == [str(methyl.id)]
+    await api_bank.save_answer(api_action, tert.id, SHORT, "Ionisation first.", approve=True)
+    assert await ids(q="bromide", status="verified") == [str(tert.id)]
+    assert len(await ids(q="  ")) == 3  # a blank q lists everything
 
 
 async def test_another_teachers_question_is_404(auth_client, teacher_bank):

@@ -83,3 +83,12 @@ setting; `/admin/metrics` derives it from `PRICE_INPUT_PER_MTOK`.
 
 **A21. Reuse counts each Answer once per Paper per week.** Exporting the same Paper again that week (say, after a
 typo fix) doesn't add to the count; the Answer counts as Verified if any of those exports had it Verified.
+
+## Pass 3: search, T09 (approved 2026-12-01)
+
+**A22. The fuzzy search leg scores with `word_similarity`, threshold 0.6.** `similarity(normalized_text, q)` compares
+a short query against a whole Question, so `t-butyl bromide` scores 0.16 against the tert-butyl bromide Question and
+`\ce{CH3CH2Br}` 0.12 against the SN2 one: both below T09's original 0.2. `word_similarity(normalize(q),
+normalized_text)` matches the query against the best stretch of the Question (0.87 and 1.0); 0.6 is pg_trgm's
+default and keeps out the demo data's noise (0.56 at most). It uses the same GIN index through `<%`. Question vs
+Question similarity for duplicates (A13, `trigram_similarity`) stays whole-text `similarity`.
