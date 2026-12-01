@@ -1,5 +1,5 @@
 # T02 — Contract: every table, API types and SSE event types
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** T01 · **Branch:** t02-schema-contract
 
 ## Goal
