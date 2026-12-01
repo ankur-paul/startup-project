@@ -1,5 +1,5 @@
 # T06 — LLM client wrapper and cost log
-**Status:** BLOCKED (needs human: run llm-ping with a real ANTHROPIC_API_KEY)
+**Status:** DONE
 **Prereqs:** T02 · **Branch:** t06-llm-client
 
 ## Goal
@@ -45,5 +45,5 @@ With a real key in `.env`: `docker compose exec api python -m app.cli llm-ping` 
 ## Done when
 - [x] `app/llm.py` wraps create/parse and logs every call
 - [x] `fake_anthropic` fixture can script plain replies and tool-runner turns
-- [ ] `llm-ping` works against the real API
-- [ ] Committed: `T06: llm client and cost log`
+- [x] `llm-ping` works against the real API
+- [x] Committed: `T06: llm client and cost log`
