@@ -1,5 +1,5 @@
 # T04 — Bank core: verification rules, TeacherBank and AgentBank
-**Status:** IN PROGRESS
+**Status:** DONE
 **Prereqs:** T02 · **Branch:** t04-bank-core
 
 ## Goal
@@ -39,6 +39,25 @@ Paths under `project/backend/app/bank/`.
 - A Derived Answer (`derived_from_answer_id` set) is always `unverified` even when its text equals a Verified one.
 - `used_unreviewed` + Edit + Save as Unverified stays `used_unreviewed` (§5).
 - Versions are append-only: every body change is a new `answer_version`; `answer.current_version_id` moves.
+- Done as built: `verification.apply` is async (Undo reads the log) and takes `actor: TeacherAction | None`.
+  The Teacher's kinds (`save_and_approve`, `save_unverified`, `import_checked`, `approve`, `revoke`, `undo`)
+  need a `TeacherAction` for the Answer's Teacher, or 403. **T14 note:** the Import worker has no request, so
+  `import_checked` needs a decision there on how the worker gets a `TeacherAction`.
+- Done as built: `VerificationEventKind` is an alias of T02's `VerificationMethod`, which has the same values.
+- Done as built: every `apply` call logs a `verification_event`, including the ones that keep the status
+  (`agent_revise`, Save as Unverified on `used_unreviewed`). The table also allows `save_unverified` on an
+  `unverified` Answer (the Teacher editing a draft without approving it), which §5 doesn't list.
+- Done as built: `apply` and Question creation set `created_at` in Python, because Postgres `now()` doesn't
+  move inside a transaction: Undo needs the event order and the bank list needs "newest first".
+- Done as built: `normalize` keeps case, charges and digits inside `\ce{}` (`\ce{CO}` ≠ `\ce{Co}`) and only
+  removes spacing, braces and Unicode arrow and minus variants there. Outside `\ce{}` apostrophes are dropped
+  and decimal points kept.
+- Done as built: `list_questions` takes `QuestionFilters(status, chapter, topic, style)`. `update_tags` takes
+  `UNSET` defaults so a field left out stays as it is. `AgentBank.add_draft_answer` refuses a `source` other
+  than `ai`/`web` (422). A non-Custom style drops `custom_style_name`; Custom requires one (422).
+- Done as built: the fourth "must never" (a Match carrying Verified to another Question) needs Match
+  decisions, so T15 tests it. Shared test fixtures: `tests/fixtures/bank.py` (`bank_teacher`, `bank_action`,
+  `teacher_bank`, `agent_bank`).
 
 ## Tests
 - `tests/bank/test_verification.py`: one test per §5 row (13 rows), named after the row.
@@ -54,8 +73,8 @@ Paths under `project/backend/app/bank/`.
 `pytest tests/bank -q -v` lists every §5 row and every "must never" as a passing test.
 
 ## Done when
-- [ ] `verification.apply` is the only writer of `answer.status` (grep shows no other assignment)
-- [ ] `TeacherBank` and `AgentBank` exist with the methods above; `AgentBank` cannot verify
-- [ ] Tests for all 13 §5 rows and all 4 "must never" pass
-- [ ] `normalize` and `on_question_saved` exist and are called on create/edit
-- [ ] Committed: `T04: bank core and verification rules`
+- [x] `verification.apply` is the only writer of `answer.status` (grep shows no other assignment)
+- [x] `TeacherBank` and `AgentBank` exist with the methods above; `AgentBank` cannot verify
+- [x] Tests for all 13 §5 rows and all 4 "must never" pass
+- [x] `normalize` and `on_question_saved` exist and are called on create/edit
+- [x] Committed: `T04: bank core and verification rules`
