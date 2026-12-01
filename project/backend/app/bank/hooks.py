@@ -8,6 +8,8 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.jobs.queue import enqueue
+
 
 async def on_question_saved(session: AsyncSession, question_id: uuid.UUID) -> None:
-    pass
+    await enqueue(session, "embed_question", {"question_id": str(question_id)})

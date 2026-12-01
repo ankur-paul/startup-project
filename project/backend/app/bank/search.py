@@ -1,4 +1,4 @@
-"""Bank search: ranked candidates for one query (PLAN.md §7). T09; T10 fills `vector_leg`.
+"""Bank search: ranked candidates for one query (PLAN.md §7). T09; the vector leg is T10.
 
 Each leg ranks the live Questions that pass the filters; reciprocal rank fusion combines the legs.
 - keyword: full-text search on `search_tsv` (the `simple` config, so chemical names aren't stemmed)
@@ -17,6 +17,7 @@ from typing import Any
 from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bank import embedder
 from app.bank.models import Answer, AnswerStyle, Question, VerificationStatus
 from app.bank.normalize import normalize
 
@@ -146,8 +147,20 @@ async def trigram_leg(
 async def vector_leg(
     session: AsyncSession, conditions: Sequence[Any], query: str, depth: int
 ) -> list[uuid.UUID]:
-    """Meaning search on `embedding`. T10 fills it in; until then it finds nothing."""
-    return []
+    """Meaning search: cosine distance on `embedding`, among Questions embedded by the current
+    model (vectors from another model aren't comparable). The query is embedded here, in the
+    calling process.
+    """
+    model = embedder.get_embedder()
+    [vector] = await model.embed([query])
+    distance = Question.embedding.cosine_distance(vector)
+    rows = await session.scalars(
+        select(Question.id)
+        .where(*conditions, Question.embedding_model == model.name)
+        .order_by(distance, Question.created_at.desc(), Question.id)
+        .limit(depth)
+    )
+    return list(rows)
 
 
 async def trigram_similarity(

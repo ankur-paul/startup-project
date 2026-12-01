@@ -101,6 +101,29 @@ def enqueue_ping(message: str = "hello") -> None:
     typer.echo(f"queued ping job {asyncio.run(_enqueue())}")
 
 
+@app.command("reembed-all")
+def reembed_all() -> None:
+    """Queue `embed_question` for every Question, e.g. after changing EMBEDDING_MODEL."""
+    from sqlalchemy import select
+
+    from app.bank.models import Question
+    from app.db.session import get_engine, get_sessionmaker
+    from app.jobs.queue import enqueue
+
+    async def run() -> int:
+        try:
+            async with get_sessionmaker()() as session:
+                ids = list(await session.scalars(select(Question.id)))
+                for question_id in ids:
+                    await enqueue(session, "embed_question", {"question_id": str(question_id)})
+                await session.commit()
+                return len(ids)
+        finally:
+            await get_engine().dispose()
+
+    typer.echo(f"queued {asyncio.run(run())} embed_question jobs")
+
+
 @app.command("seed-demo")
 def seed_demo(
     email: str | None = typer.Option(None, help="The Teacher to seed. Default: the only Teacher."),
