@@ -1,5 +1,5 @@
 # T23 — "Draft with AI" outside chat
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** T19 · **Branch:** t23-draft-with-ai
 
 ## Goal
