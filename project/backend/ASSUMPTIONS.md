@@ -101,3 +101,24 @@ it loads the job from the database and issues a `TeacherAction` for the job's Te
 true. Only the logged-in `POST /imports` writes that row, so the checkbox at upload is the Teacher's action (PLAN §5).
 Agent code never calls it; `tests/bank/test_teacher_action.py` scans for it. `TeacherBank.import_answer` takes that
 action (Verified, `import_checked`) or `None` (Unverified, `import_unchecked`).
+
+## Pass 5: duplicates and Review, T15 (approved 2026-12-01)
+
+**A24. A new Question is checked only against older ones.** `dedupe_question` looks for an identical text, and for
+the top fused candidate, among live Questions created before it. Two copies in one Import pair up once: the newer
+points at the older.
+
+**A25. The automatic merge needs identical text.** `TeacherBank.merge_question(None, …)` is the system actor of the
+Import merge, and it refuses (403) unless both Questions have the same `normalized_text`. A Teacher's Same decision
+passes a `TeacherAction` and may merge different wordings. So no merge the Teacher didn't confirm can move a Verified
+Answer onto a reworded Question.
+
+**A26. Review's "Possible duplicates" lists only import-origin candidates.** Pending, with both Questions live.
+Chat-origin ones are decided in chat (T20); `POST /match-decisions` answers them 501 `not_yet` until then.
+
+**A27. A Match decision returns the Question the Teacher keeps working with.** Same returns the stored Question (with
+any Answers that moved to it); Different returns the new Question (with the candidate in `similarQuestionIds`).
+
+**A28. `answersToCheck` breaks time ties by file order, then style.** Used Unreviewed first, then oldest Answer
+first. Answers from one Import share `created_at` (one transaction), so ties fall back to the Question's
+`created_at` (file order), then Answer Style.
