@@ -1,5 +1,5 @@
 # T09 — Search: keyword and fuzzy, fused ranking, bank filters
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** T05 · **Branch:** t09-search
 
 ## Goal

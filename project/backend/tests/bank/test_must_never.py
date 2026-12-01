@@ -55,6 +55,9 @@ async def test_no_agent_bank_method_moves_an_answer_to_verified(
     async def get_question() -> None:
         await agent_bank.get_question(question.id)
 
+    async def search() -> None:
+        assert [q.id for q in await agent_bank.search("SN2 mechanism")] == [question.id]
+
     async def add_draft_answer() -> None:
         # Word for word the Verified text, derived from it, in every style still free.
         for style in (AnswerStyle.step_by_step, AnswerStyle.with_mechanism):
@@ -76,6 +79,7 @@ async def test_no_agent_bank_method_moves_an_answer_to_verified(
     cases: dict[str, Callable[[], Awaitable[None]]] = {
         "save_question": save_question,
         "get_question": get_question,
+        "search": search,
         "add_draft_answer": add_draft_answer,
         "revise_draft_answer": revise_draft_answer,
     }

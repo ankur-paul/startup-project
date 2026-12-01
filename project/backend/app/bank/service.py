@@ -12,14 +12,13 @@ through `verification.apply`, which needs a `TeacherAction` for any event the Te
 
 import uuid
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Final
+from typing import Final
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bank import hooks, verification
+from app.bank import hooks, search, verification
 from app.bank.actions import TeacherAction
 from app.bank.models import (
     Answer,
@@ -32,6 +31,7 @@ from app.bank.models import (
     VersionAuthor,
 )
 from app.bank.normalize import normalize
+from app.bank.search import QuestionFilters
 from app.bank.verification import VerificationEventKind as Kind
 from app.errors import AppError
 
@@ -44,18 +44,6 @@ class _Unset:
 UNSET: Final = _Unset()  # "leave this field as it is" in `update_tags`
 
 
-@dataclass(frozen=True)
-class QuestionFilters:
-    """Bank list filters (`GET /questions`). `status` and `style` match Questions with such an
-    Answer; given both, the same Answer must have that style and that status.
-    """
-
-    status: VerificationStatus | None = None
-    chapter: str | None = None
-    topic: str | None = None
-    style: AnswerStyle | None = None
-
-
 class TeacherBank:
     def __init__(self, session: AsyncSession, teacher_id: uuid.UUID) -> None:
         self.session = session
@@ -66,22 +54,19 @@ class TeacherBank:
     async def get_question(self, question_id: uuid.UUID) -> Question:
         return await _live_question(self.session, self.teacher_id, question_id)
 
+    async def search(
+        self, query: str, limit: int = 8, filters: QuestionFilters | None = None
+    ) -> list[Question]:
+        """Live Questions that pass `filters`, best match for `query` first (`search.search`)."""
+        return await _search(self.session, self.teacher_id, query, limit, filters)
+
     async def list_questions(self, filters: QuestionFilters | None = None) -> list[Question]:
-        """Live Questions, newest first. T09 adds text search."""
-        filters = filters or QuestionFilters()
-        query = select(Question).where(*_live(self.teacher_id))
-        if filters.chapter is not None:
-            query = query.where(Question.chapter == filters.chapter)
-        if filters.topic is not None:
-            query = query.where(Question.topics.any_() == filters.topic)
-        if filters.status is not None or filters.style is not None:
-            answer = exists().where(Answer.question_id == Question.id)
-            if filters.status is not None:
-                answer = answer.where(Answer.status == filters.status)
-            if filters.style is not None:
-                answer = answer.where(Answer.style == filters.style)
-            query = query.where(answer)
-        query = query.order_by(Question.created_at.desc(), Question.id.desc())
+        """Live Questions that pass `filters`, newest first."""
+        query = (
+            select(Question)
+            .where(*search.matching(self.teacher_id, filters))
+            .order_by(Question.created_at.desc(), Question.id.desc())
+        )
         return list(await self.session.scalars(query))
 
     async def versions(self, answer_id: uuid.UUID) -> list[AnswerVersion]:
@@ -211,6 +196,12 @@ class AgentBank:
     async def get_question(self, question_id: uuid.UUID) -> Question:
         return await _live_question(self.session, self.teacher_id, question_id)
 
+    async def search(self, query: str, limit: int = 8) -> list[Question]:
+        """The bank's best candidates for `query`, best first. Ranking only: deciding Match vs
+        Similar Question is the agent's job, and the Teacher's to confirm.
+        """
+        return await _search(self.session, self.teacher_id, query, limit, None)
+
     async def save_question(
         self, body_md: str, chapter: str | None = None, topics: Iterable[str] = ()
     ) -> Question:
@@ -281,24 +272,28 @@ class AgentBank:
 # --- writes shared by both interfaces ---
 
 
-def _live(teacher_id: uuid.UUID) -> tuple[Any, ...]:
-    """A Question this Teacher can see: not deleted, not merged into another."""
-    return (
-        Question.teacher_id == teacher_id,
-        Question.deleted_at.is_(None),
-        Question.merged_into_id.is_(None),
-    )
-
-
 async def _live_question(
     session: AsyncSession, teacher_id: uuid.UUID, question_id: uuid.UUID
 ) -> Question:
     question = await session.scalar(
-        select(Question).where(Question.id == question_id, *_live(teacher_id))
+        select(Question).where(Question.id == question_id, *search.live(teacher_id))
     )
     if question is None:
         raise AppError(404, "not_found", "Question not found.")
     return question
+
+
+async def _search(
+    session: AsyncSession,
+    teacher_id: uuid.UUID,
+    query: str,
+    limit: int,
+    filters: QuestionFilters | None,
+) -> list[Question]:
+    candidates = await search.search(session, teacher_id, query, limit, filters)
+    ids = [c.question_id for c in candidates]
+    rows = {q.id: q for q in await session.scalars(select(Question).where(Question.id.in_(ids)))}
+    return [rows[i] for i in ids]
 
 
 async def _answer(session: AsyncSession, teacher_id: uuid.UUID, answer_id: uuid.UUID) -> Answer:

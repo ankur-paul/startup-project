@@ -16,6 +16,8 @@ from app.errors import AppError
 
 router = APIRouter()
 
+SEARCH_LIMIT = 50
+
 
 @router.get("/questions", response_model=list[schemas.Question])
 async def list_questions(
@@ -24,10 +26,14 @@ async def list_questions(
     chapter: str | None = None,
     topic: str | None = None,
     style: AnswerStyle | None = None,
+    q: str | None = None,
 ) -> list[schemas.Question]:
-    """Newest first. T09 adds `q`."""
+    """With `q`: the best `SEARCH_LIMIT` matches, best first. Without: all of them, newest first."""
     filters = QuestionFilters(status=status, chapter=chapter, topic=topic, style=style)
-    questions = await bank.list_questions(filters)
+    if q is not None and q.strip():
+        questions = await bank.search(q, SEARCH_LIMIT, filters)
+    else:
+        questions = await bank.list_questions(filters)
     return await serializers.questions_out(bank.session, questions)
 
 
