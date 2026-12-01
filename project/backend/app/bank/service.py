@@ -1,0 +1,436 @@
+"""The two ways into the Answer Bank (PLAN.md §3 "Main design rule", ADR 0001).
+
+- `TeacherBank`: everything. Every write takes a `TeacherAction`, which only the authenticated HTTP
+  dependency can issue.
+- `AgentBank`: what the chat agent may do. It reads, saves Questions and adds or revises Unverified
+  drafts. It has no method that can make an Answer Verified, and the agent's tools only ever get an
+  `AgentBank`.
+
+Both classes are thin: the writes are the module functions below, and every status change goes
+through `verification.apply`, which needs a `TeacherAction` for any event the Teacher makes.
+"""
+
+import uuid
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any, Final
+
+from sqlalchemy import exists, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.bank import hooks, verification
+from app.bank.actions import TeacherAction
+from app.bank.models import (
+    Answer,
+    AnswerStyle,
+    AnswerVersion,
+    Question,
+    QuestionOrigin,
+    SourceKind,
+    VerificationStatus,
+    VersionAuthor,
+)
+from app.bank.normalize import normalize
+from app.bank.verification import VerificationEventKind as Kind
+from app.errors import AppError
+
+
+class _Unset:
+    def __repr__(self) -> str:
+        return "UNSET"
+
+
+UNSET: Final = _Unset()  # "leave this field as it is" in `update_tags`
+
+
+@dataclass(frozen=True)
+class QuestionFilters:
+    """Bank list filters (`GET /questions`). `status` and `style` match Questions with such an
+    Answer; given both, the same Answer must have that style and that status.
+    """
+
+    status: VerificationStatus | None = None
+    chapter: str | None = None
+    topic: str | None = None
+    style: AnswerStyle | None = None
+
+
+class TeacherBank:
+    def __init__(self, session: AsyncSession, teacher_id: uuid.UUID) -> None:
+        self.session = session
+        self.teacher_id = teacher_id
+
+    # --- reading ---
+
+    async def get_question(self, question_id: uuid.UUID) -> Question:
+        return await _live_question(self.session, self.teacher_id, question_id)
+
+    async def list_questions(self, filters: QuestionFilters | None = None) -> list[Question]:
+        """Live Questions, newest first. T09 adds text search."""
+        filters = filters or QuestionFilters()
+        query = select(Question).where(*_live(self.teacher_id))
+        if filters.chapter is not None:
+            query = query.where(Question.chapter == filters.chapter)
+        if filters.topic is not None:
+            query = query.where(Question.topics.any_() == filters.topic)
+        if filters.status is not None or filters.style is not None:
+            answer = exists().where(Answer.question_id == Question.id)
+            if filters.status is not None:
+                answer = answer.where(Answer.status == filters.status)
+            if filters.style is not None:
+                answer = answer.where(Answer.style == filters.style)
+            query = query.where(answer)
+        query = query.order_by(Question.created_at.desc(), Question.id.desc())
+        return list(await self.session.scalars(query))
+
+    async def versions(self, answer_id: uuid.UUID) -> list[AnswerVersion]:
+        """Every version of an Answer, oldest first."""
+        answer = await _answer(self.session, self.teacher_id, answer_id)
+        rows = await self.session.scalars(
+            select(AnswerVersion)
+            .where(AnswerVersion.answer_id == answer.id)
+            .order_by(AnswerVersion.version)
+        )
+        return list(rows)
+
+    # --- Questions ---
+
+    async def create_question(
+        self,
+        body_md: str,
+        origin: QuestionOrigin,
+        chapter: str | None = None,
+        topics: Iterable[str] = (),
+    ) -> Question:
+        """For Import and seeding. It changes no Answer, so it needs no `TeacherAction`."""
+        return await _create_question(
+            self.session, self.teacher_id, body_md, origin, chapter, topics
+        )
+
+    async def update_tags(
+        self,
+        action: TeacherAction,
+        question_id: uuid.UUID,
+        chapter: str | None | _Unset = UNSET,
+        topics: Iterable[str] | _Unset = UNSET,
+    ) -> Question:
+        """A field left `UNSET` stays as it is; `chapter=None` clears the chapter."""
+        self._check(action)
+        question = await _live_question(self.session, self.teacher_id, question_id)
+        if not isinstance(chapter, _Unset):
+            question.chapter = chapter
+        if not isinstance(topics, _Unset):
+            question.topics = list(topics)
+        return await _saved(self.session, question)
+
+    async def delete_question(self, action: TeacherAction, question_id: uuid.UUID) -> None:
+        """Soft delete: the Question and its Answers stay in the database, hidden."""
+        self._check(action)
+        question = await _live_question(self.session, self.teacher_id, question_id)
+        question.deleted_at = datetime.now(UTC)
+        await self.session.flush()
+
+    # --- Answers ---
+
+    async def save_answer(
+        self,
+        action: TeacherAction,
+        question_id: uuid.UUID,
+        style: AnswerStyle,
+        body_md: str,
+        approve: bool,
+        custom_style_name: str | None = None,
+    ) -> Answer:
+        """Creates the Teacher's Answer in a style, or adds a version if that style has one."""
+        self._check(action)
+        question = await _live_question(self.session, self.teacher_id, question_id)
+        custom_style_name = _custom_name(style, custom_style_name)
+        kind = Kind.save_and_approve if approve else Kind.save_unverified
+        existing = await _answer_in_style(self.session, question.id, style, custom_style_name)
+        if existing is not None:
+            return await _add_version(
+                self.session, existing, body_md, VersionAuthor.teacher, None, kind, action
+            )
+        return await _create_answer(
+            self.session,
+            teacher_id=self.teacher_id,
+            question_id=question.id,
+            style=style,
+            custom_style_name=custom_style_name,
+            source=SourceKind.teacher,
+            body_md=body_md,
+            author=VersionAuthor.teacher,
+            web_sources=None,
+            derived_from_answer_id=None,
+            kind=kind,
+            actor=action,
+        )
+
+    async def edit_answer(
+        self, action: TeacherAction, answer_id: uuid.UUID, body_md: str, approve: bool
+    ) -> Answer:
+        """Edit + Save & Approve (`approve=True`) or Save as Unverified; always a new version."""
+        self._check(action)
+        answer = await _answer(self.session, self.teacher_id, answer_id)
+        kind = Kind.save_and_approve if approve else Kind.save_unverified
+        return await _add_version(
+            self.session, answer, body_md, VersionAuthor.teacher, None, kind, action
+        )
+
+    async def approve(self, action: TeacherAction, answer_id: uuid.UUID) -> Answer:
+        return await self._change_status(action, answer_id, Kind.approve)
+
+    async def revoke(self, action: TeacherAction, answer_id: uuid.UUID) -> Answer:
+        return await self._change_status(action, answer_id, Kind.revoke)
+
+    async def undo_approve(self, action: TeacherAction, answer_id: uuid.UUID) -> Answer:
+        """Undo an Approve made in the last `UNDO_WINDOW_SECONDS` (A4), else 409 `undo_expired`."""
+        return await self._change_status(action, answer_id, Kind.undo)
+
+    async def _change_status(
+        self, action: TeacherAction, answer_id: uuid.UUID, kind: Kind
+    ) -> Answer:
+        self._check(action)
+        answer = await _answer(self.session, self.teacher_id, answer_id)
+        await verification.apply(self.session, answer, kind, action)
+        return await _saved(self.session, answer)
+
+    def _check(self, action: TeacherAction) -> None:
+        if not isinstance(action, TeacherAction) or action.teacher_id != self.teacher_id:
+            raise AppError(403, "forbidden", "You can't do that.")
+
+
+class AgentBank:
+    """The agent's view of the bank. Every Answer it writes is a draft; none can be Verified."""
+
+    def __init__(self, session: AsyncSession, teacher_id: uuid.UUID) -> None:
+        self.session = session
+        self.teacher_id = teacher_id
+
+    async def get_question(self, question_id: uuid.UUID) -> Question:
+        return await _live_question(self.session, self.teacher_id, question_id)
+
+    async def save_question(
+        self, body_md: str, chapter: str | None = None, topics: Iterable[str] = ()
+    ) -> Question:
+        return await _create_question(
+            self.session, self.teacher_id, body_md, QuestionOrigin.chat, chapter, topics
+        )
+
+    async def add_draft_answer(
+        self,
+        question_id: uuid.UUID,
+        style: AnswerStyle,
+        body_md: str,
+        source: SourceKind,
+        web_sources: Sequence[dict[str, str]] | None = None,
+        derived_from_answer_id: uuid.UUID | None = None,
+        custom_style_name: str | None = None,
+    ) -> Answer:
+        """A new Unverified Answer, even when it copies a Verified one word for word (a Derived
+        Answer). 409 `answer_exists` when the Question already has an Answer in that style.
+        """
+        source = SourceKind(source)
+        if source not in (SourceKind.ai, SourceKind.web):
+            raise AppError(422, "validation_error", "A draft's source is ai or web.")
+        question = await _live_question(self.session, self.teacher_id, question_id)
+        custom_style_name = _custom_name(style, custom_style_name)
+        if await _answer_in_style(self.session, question.id, style, custom_style_name):
+            raise AppError(
+                409, "answer_exists", "This Question already has an Answer in that style."
+            )
+        if derived_from_answer_id is not None:
+            await _answer(self.session, self.teacher_id, derived_from_answer_id)
+        return await _create_answer(
+            self.session,
+            teacher_id=self.teacher_id,
+            question_id=question.id,
+            style=style,
+            custom_style_name=custom_style_name,
+            source=source,
+            body_md=body_md,
+            author=VersionAuthor.ai,
+            web_sources=web_sources,
+            derived_from_answer_id=derived_from_answer_id,
+            kind=Kind.ai_draft,
+            actor=None,
+        )
+
+    async def revise_draft_answer(
+        self,
+        answer_id: uuid.UUID,
+        body_md: str,
+        web_sources: Sequence[dict[str, str]] | None = None,
+    ) -> Answer:
+        """A new version of an Unverified draft. A Verified or Used Unreviewed Answer is the
+        Teacher's to edit (A2): 409 `not_unverified`.
+        """
+        answer = await _answer(self.session, self.teacher_id, answer_id)
+        if answer.status != VerificationStatus.unverified:
+            raise AppError(
+                409,
+                "not_unverified",
+                "Only an Unverified Answer can be revised by the assistant. Use Edit to change it.",
+            )
+        return await _add_version(
+            self.session, answer, body_md, VersionAuthor.ai, web_sources, Kind.agent_revise, None
+        )
+
+
+# --- writes shared by both interfaces ---
+
+
+def _live(teacher_id: uuid.UUID) -> tuple[Any, ...]:
+    """A Question this Teacher can see: not deleted, not merged into another."""
+    return (
+        Question.teacher_id == teacher_id,
+        Question.deleted_at.is_(None),
+        Question.merged_into_id.is_(None),
+    )
+
+
+async def _live_question(
+    session: AsyncSession, teacher_id: uuid.UUID, question_id: uuid.UUID
+) -> Question:
+    question = await session.scalar(
+        select(Question).where(Question.id == question_id, *_live(teacher_id))
+    )
+    if question is None:
+        raise AppError(404, "not_found", "Question not found.")
+    return question
+
+
+async def _answer(session: AsyncSession, teacher_id: uuid.UUID, answer_id: uuid.UUID) -> Answer:
+    answer = await session.scalar(
+        select(Answer).where(Answer.id == answer_id, Answer.teacher_id == teacher_id)
+    )
+    if answer is None:
+        raise AppError(404, "not_found", "Answer not found.")
+    return answer
+
+
+async def _answer_in_style(
+    session: AsyncSession,
+    question_id: uuid.UUID,
+    style: AnswerStyle,
+    custom_style_name: str | None,
+) -> Answer | None:
+    name_matches = (
+        Answer.custom_style_name.is_(None)
+        if custom_style_name is None
+        else Answer.custom_style_name == custom_style_name
+    )
+    return await session.scalar(
+        select(Answer).where(Answer.question_id == question_id, Answer.style == style, name_matches)
+    )
+
+
+def _custom_name(style: AnswerStyle, custom_style_name: str | None) -> str | None:
+    """Only a Custom style has a name, and it must have one."""
+    if style != AnswerStyle.custom:
+        return None
+    if not custom_style_name or not custom_style_name.strip():
+        raise AppError(422, "validation_error", "A Custom style needs a name.")
+    return custom_style_name.strip()
+
+
+async def _create_question(
+    session: AsyncSession,
+    teacher_id: uuid.UUID,
+    body_md: str,
+    origin: QuestionOrigin,
+    chapter: str | None,
+    topics: Iterable[str],
+) -> Question:
+    question = Question(
+        teacher_id=teacher_id,
+        body_md=body_md,
+        normalized_text=normalize(body_md),
+        chapter=chapter,
+        topics=list(topics),
+        origin=origin,
+        # Set here: an Import adds many in one transaction, and now() doesn't move inside one.
+        created_at=datetime.now(UTC),
+    )
+    session.add(question)
+    await _saved(session, question)
+    await hooks.on_question_saved(session, question.id)
+    return question
+
+
+async def _create_answer(
+    session: AsyncSession,
+    *,
+    teacher_id: uuid.UUID,
+    question_id: uuid.UUID,
+    style: AnswerStyle,
+    custom_style_name: str | None,
+    source: SourceKind,
+    body_md: str,
+    author: VersionAuthor,
+    web_sources: Sequence[dict[str, str]] | None,
+    derived_from_answer_id: uuid.UUID | None,
+    kind: Kind,
+    actor: TeacherAction | None,
+) -> Answer:
+    answer = Answer(
+        id=uuid.uuid4(),
+        teacher_id=teacher_id,
+        question_id=question_id,
+        style=style,
+        custom_style_name=custom_style_name,
+        source=source,
+        derived_from_answer_id=derived_from_answer_id,
+    )
+    version = AnswerVersion(
+        id=uuid.uuid4(),
+        answer_id=answer.id,
+        version=1,
+        body_md=body_md,
+        author=author,
+        web_sources=list(web_sources or []),
+    )
+    # The status comes only from `apply`; it refuses before anything is added to the session.
+    await verification.apply(session, answer, kind, actor, version)
+    # One flush inserts answer, answer_version, verification_event in foreign-key order; then the
+    # answer gets its current version (the two tables point at each other).
+    session.add_all([answer, version])
+    await session.flush()
+    answer.current_version_id = version.id
+    return await _saved(session, answer)
+
+
+async def _add_version(
+    session: AsyncSession,
+    answer: Answer,
+    body_md: str,
+    author: VersionAuthor,
+    web_sources: Sequence[dict[str, str]] | None,
+    kind: Kind,
+    actor: TeacherAction | None,
+) -> Answer:
+    """Append-only: a body change is a new version row and `current_version_id` moves to it."""
+    latest = await session.scalar(
+        select(func.max(AnswerVersion.version)).where(AnswerVersion.answer_id == answer.id)
+    )
+    version = AnswerVersion(
+        id=uuid.uuid4(),
+        answer_id=answer.id,
+        version=(latest or 0) + 1,
+        body_md=body_md,
+        author=author,
+        web_sources=list(web_sources or []),
+    )
+    await verification.apply(session, answer, kind, actor, version)
+    session.add(version)
+    await session.flush()
+    answer.current_version_id = version.id
+    return await _saved(session, answer)
+
+
+async def _saved[T](session: AsyncSession, row: T) -> T:
+    """Flush, then reload server-set columns (`created_at`, `updated_at`) for async readers."""
+    await session.flush()
+    await session.refresh(row)
+    return row
