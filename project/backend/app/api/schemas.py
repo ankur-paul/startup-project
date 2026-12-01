@@ -269,9 +269,14 @@ class UpdatePaperRequest(Schema):
 
 
 class PaperListItem(Schema):
+    """`GET /papers`. The counts drive the list's "12 ✓ · 3 !" summary (T11)."""
+
     id: uuid.UUID
     title: str
     question_count: int
+    verified_count: int
+    unverified_count: int  # unverified or used_unreviewed
+    missing_count: int  # no Answer in the chosen style
     updated_at: datetime
 
 
