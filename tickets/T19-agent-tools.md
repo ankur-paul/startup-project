@@ -1,5 +1,5 @@
 # T19 — Agent tools and system prompt
-**Status:** IN PROGRESS
+**Status:** DONE
 **Prereqs:** T09, T18 · **Branch:** t19-agent-tools
 
 ## Goal
@@ -26,6 +26,22 @@ Paths under `project/backend/app/agent/`.
 - Tools only ever receive an `AgentBank` (§3, ADR 0001). No `approve`, `revoke`, `delete` or edit-verified tool.
 - T20 adds `propose_match` right after `save_question`; T21 adds `build_paper` right before `request_approval`.
   Keep the list one item per line so those edits merge cleanly.
+- Done as built:
+  - The prompt says to call `search_bank` **before** `save_question`, and to ignore the just-saved Question in a
+    later search. Saving first would make the new Question its own best candidate, and once T20 lands the model
+    could propose a Match with itself.
+  - `references` on the `answer` event keeps only the `reference_answer_ids` that are this Teacher's Verified
+    Answers; any other id is dropped.
+  - Bank refusals come back as `{"error": "<message>"}` (not `is_error`), from one `_recoverable` wrapper in
+    `tools.py`. `request_approval` checks that the Answer exists and is the Teacher's before it sends its event.
+  - Status lines: "Searching your bank…" for `search_bank` and `get_question`, "Writing an answer…" for
+    `add_draft_answer` and `revise_draft_answer`, sent on the tool call's `content_block_start` (`TOOL_STATUS` in
+    `runner.py`). `save_question` and `request_approval` show none.
+  - `tests/fixtures/llm.py`: `fake_anthropic.queue` also takes a function of the request, and
+    `last_tool_result(request)` reads the latest tool result, so a scripted call can use an id a tool returned.
+  - Check run on 2026-12-01 against a throwaway database: the three messages gave `question_saved` + `answer`
+    (v1, `unverified`), then `answer` v2 for the same id with no new Question, then `approval_requested` with the
+    Answer still `unverified`. `cache_read_input_tokens > 0` from the second call on.
 
 ## Tests
 - `tests/agent/test_tools.py`: the tool name list contains none of `approve`, `revoke`, `delete`,
@@ -41,7 +57,7 @@ shorter" → a new `answer` event for the same Answer id (version 2) and no new 
 `approval_requested`, and the Answer is still `unverified`.
 
 ## Done when
-- [ ] Six tools wrap `AgentBank` and send their events
-- [ ] The system prompt covers every §6.3 bullet
-- [ ] No tool can approve, revoke, delete or edit a Verified Answer (tested)
-- [ ] Committed: `T19: agent tools and prompt`
+- [x] Six tools wrap `AgentBank` and send their events
+- [x] The system prompt covers every §6.3 bullet
+- [x] No tool can approve, revoke, delete or edit a Verified Answer (tested)
+- [x] Committed: `T19: agent tools and prompt`
