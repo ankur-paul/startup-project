@@ -4,7 +4,7 @@ Every area router is included here once (ASSUMPTIONS.md A18). Tickets add routes
 `app/api/<area>.py` and don't edit this file.
 """
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
 from app.api import (
     admin,
@@ -20,12 +20,13 @@ from app.api import (
     settings,
     uploads,
 )
+from app.auth.deps import current_teacher
 from app.config import get_settings
 from app.errors import register_error_handlers
 from app.middleware import OriginCheckMiddleware
 
-ROUTERS = [
-    auth.router,
+# Every route in these needs the Teacher's session (T03).
+SESSION_ROUTERS = [
     settings.router,
     conversations.router,
     questions.router,
@@ -36,8 +37,10 @@ ROUTERS = [
     papers.router,
     uploads.router,
     files.router,
-    admin.router,
 ]
+
+# These guard their own routes: auth has the public login (T03), admin takes X-Admin-Token (A11).
+SELF_GUARDED_ROUTERS = [auth.router, admin.router]
 
 
 def create_app() -> FastAPI:
@@ -45,7 +48,9 @@ def create_app() -> FastAPI:
     app.add_middleware(OriginCheckMiddleware, allowed_origins=get_settings().ALLOWED_ORIGINS)
     register_error_handlers(app)
 
-    for router in ROUTERS:
+    for router in SESSION_ROUTERS:
+        app.include_router(router, dependencies=[Depends(current_teacher)])
+    for router in SELF_GUARDED_ROUTERS:
         app.include_router(router)
 
     @app.get("/health")

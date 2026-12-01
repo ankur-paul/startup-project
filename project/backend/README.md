@@ -50,6 +50,21 @@ Lint and format: `uv run ruff check . && uv run ruff format .`
 docker compose exec api python -m app.cli --help
 ```
 
+## Log in
+
+There is one Teacher, created from the command line (it prompts for the password):
+
+```bash
+docker compose exec api python -m app.cli create-teacher --email t@example.com --name Teacher
+docker compose exec api python -m app.cli set-password --email t@example.com   # forgotten password
+```
+
+`POST /auth/login` sets the `cc_session` cookie (signed, 30 days). Every route except `/auth/login`, `/health` and
+`/admin/*` (which takes `X-Admin-Token`) returns 401 `not_logged_in` without it: `app/main.py` adds
+`current_teacher` to each router, and `tests/test_auth_required.py` walks every route to check. In a route, take
+the Teacher as `teacher: CurrentTeacher` and the database as `session: DbSession`. In tests, use `auth_client`
+and `teacher` from `tests/fixtures/auth.py`.
+
 ## Where code goes
 
 | Path | What |
@@ -57,6 +72,7 @@ docker compose exec api python -m app.cli --help
 | `app/config.py` | Every setting, read from the environment or `.env` |
 | `app/api/<area>.py` | One router per area, already included in `app/main.py`. Routes carry their full path |
 | `app/errors.py` | `AppError(status, code, message)`; every error returns `{"error": {"code", "message"}}` |
+| `app/auth/` | Password hashing, the session cookie, `current_teacher` / `CurrentTeacher` |
 | `app/storage.py` | `storage_path(area, name)` and `file_url(area, name)` for files on the storage volume |
 | `app/db/base.py` | `Base`: every table gets a UUID `id` and `created_at` |
 | `app/<area>/models.py` | Tables, all created by migration `0001_initial`. Enums live next to their tables |

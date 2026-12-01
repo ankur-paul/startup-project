@@ -1,5 +1,5 @@
 # T03 — Auth and settings
-**Status:** TODO
+**Status:** DONE
 **Prereqs:** T02 · **Branch:** t03-auth-settings
 
 ## Goal
@@ -30,6 +30,18 @@ Paths under `project/backend/`.
   on each router's `include_router` in `app/main.py` rather than per route. `auth.py` is the exception: put
   `Depends(current_teacher)` on its logout, `/me` and password routes only.
 - One Teacher in v1, but every query filters by `teacher_id` (PLAN.md §4).
+- Done as built: `/admin/*` is not behind the session; it takes `X-Admin-Token` (A11, T25). `main.py` has
+  `SESSION_ROUTERS` (guarded on `include_router`) and `SELF_GUARDED_ROUTERS` (auth, admin), and
+  `test_auth_required.py` skips `/admin`. FastAPI 0.165 nests included routers in `app.routes`, so the test walks
+  them with `fastapi.routing.iter_route_contexts`.
+- Done as built: routes take `teacher: CurrentTeacher` (`app/auth/deps.py`) and `session: DbSession`
+  (`app/db/session.py`), `Annotated` aliases, because ruff's B008 rejects `Depends()` defaults.
+- Done as built: login returns `Me`; logout and change password return 204. Emails are matched
+  case-insensitively and stored lowercased. A new password needs 8+ characters (422 `validation_error`; the CLI
+  checks the same). Logout only deletes the cookie: the cookie is stateless, so a copied cookie stays valid for its
+  30 days. Settings drop duplicates case-insensitively, keeping the first spelling.
+- Done as built: `GET /files/...` sends `X-Content-Type-Options: nosniff`; areas other than `uploads` and `exports`
+  are 404. `create-teacher` and `set-password` take `--password` too, for scripts.
 
 ## Tests
 - `tests/test_auth.py`: login sets the cookie; wrong password → 401 `bad_login`; `/me` with cookie → Teacher;
@@ -44,8 +56,8 @@ Paths under `project/backend/`.
 and `curl -b jar localhost:8000/me` → the Teacher; `curl localhost:8000/me` → 401 with the error format.
 
 ## Done when
-- [ ] Login, logout, `/me` and change password work with the cookie
-- [ ] Every route but login and health returns 401 without a session (test walks all routes)
-- [ ] `GET/PUT /settings` and `GET /files/...` work
-- [ ] `create-teacher` CLI creates a Teacher who can log in
-- [ ] Committed: `T03: auth and settings`
+- [x] Login, logout, `/me` and change password work with the cookie
+- [x] Every route but login and health returns 401 without a session (test walks all routes)
+- [x] `GET/PUT /settings` and `GET /files/...` work
+- [x] `create-teacher` CLI creates a Teacher who can log in
+- [x] Committed: `T03: auth and settings`
