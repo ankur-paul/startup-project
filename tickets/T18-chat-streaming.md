@@ -1,5 +1,5 @@
 # T18 — Chat: conversations and streaming replies
-**Status:** IN PROGRESS
+**Status:** DONE
 **Prereqs:** T03, T06 · **Branch:** t18-chat-streaming
 
 ## Goal
@@ -34,6 +34,25 @@ Paths under `project/backend/app/`.
 
 ## Details
 - Opus 5.5 checks that earlier thinking blocks are unchanged: store and resend content blocks exactly (§6.5).
+- Done as built: refusal fallbacks are on. The SDK's Tool Runner (`anthropic` 2.15) passes `fallbacks` and
+  `betas` through, so `request_params()` sends `fallbacks="default"` with `server-side-fallback-2026-07-01`.
+- Done as built: the runner is created with `thread=False`. This SDK's Tool Runner uses a message thread by
+  default (the API keeps the conversation up to an hour, and later requests send only new messages; not ZDR
+  eligible). Off, every request sends the stored history exactly as `history.load` returns it (§6.5).
+- Done as built: a refused reply is not stored. Its partial output is discarded, as the API docs advise, and an
+  empty reply in history would break the next request. The `llm_call` row is still written.
+- Done as built: a reply cut off at `max_tokens` that contains `tool_use` blocks gets an error `tool_result` for
+  each one appended, so the history stays valid. Its tools never run.
+- Done as built: each turn runs as its own asyncio task with its own DB session
+  (`conversations.open_turn_session`); the SSE response only reads its event queue, so a disconnect doesn't stop
+  the turn. `POST /conversations` returns 201.
+- Done as built: two messages sent to the same conversation at once aren't serialised; the second turn's append
+  can hit the `(conversation_id, seq)` unique constraint and that turn ends with an `error`. Fine for v1.
+- Done as built: Check run with a real key on 2026-12-01. Three messages streamed `text_delta`s then `done`
+  (~5 s each). The placeholder prompt is below Opus 5.5's 512-token cache minimum, so the first request didn't
+  cache; the second wrote 630 tokens, the third read them (`cache_read_input_tokens = 630`). Turns 2 and 3 resent
+  stored thinking blocks and the API accepted them. The heartbeat (sse-starlette `ping=15`) wasn't seen live
+  since no turn lasted 15 s.
 
 ## Tests
 - `tests/agent/test_runner.py` with `fake_anthropic`: a scripted two-delta reply produces `text_delta`,
@@ -48,8 +67,8 @@ electronegativity?"}' localhost:8000/conversations/<id>/messages` streams `event
 limit 1` is above 0.
 
 ## Done when
-- [ ] Messages stream over SSE with heartbeats and a final `done`
-- [ ] History is append-only and resent unchanged
-- [ ] Refusal and max_tokens produce an `error` event
-- [ ] Repeat turns read from the prompt cache
-- [ ] Committed: `T18: chat streaming`
+- [x] Messages stream over SSE with heartbeats and a final `done`
+- [x] History is append-only and resent unchanged
+- [x] Refusal and max_tokens produce an `error` event
+- [x] Repeat turns read from the prompt cache
+- [x] Committed: `T18: chat streaming`
