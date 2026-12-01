@@ -71,15 +71,6 @@ async def test_write_needs_a_body(auth_client, api_bank):
     assert response.json()["error"]["code"] == "validation_error"
 
 
-async def test_draft_is_not_built_yet(auth_client, api_bank):
-    question = await _question(api_bank)
-    response = await auth_client.post(
-        f"/questions/{question.id}/answers", json={"style": "short", "draft": True}
-    )
-    assert response.status_code == 501
-    assert response.json()["error"]["code"] == "not_yet"
-
-
 async def test_answer_on_a_deleted_question_is_404(auth_client, api_bank, api_action):
     question = await _question(api_bank)
     await api_bank.delete_question(api_action, question.id)

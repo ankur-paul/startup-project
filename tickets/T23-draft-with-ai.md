@@ -18,6 +18,15 @@ Paths under `project/backend/app/`.
 ## Details
 - Uses the same system prompt as chat so wording rules match; the user message names the Question, style and the
   reference Answers' text.
+- Done as built: the `draft: true` branch is in `api/questions.py`, where `POST /questions/:id/answers` lives (not
+  `api/answers.py`); the T05 501 test in `tests/api/test_answers.py` is removed.
+- Done as built: reference ids aren't passed to `AgentBank.add_draft_answer`, which has no such parameter and stores
+  none; outside chat there is no `answer` event to carry them. The references are the Verified Answers of the
+  Question itself (other styles) and of the top 5 `AgentBank.search` results, never Unverified text.
+- Done as built: the 409 `answer_exists` check (and the 422 for a Custom style with no name) runs before the model
+  call, so a taken style costs nothing. A refusal, a `max_tokens` cut-off, empty text or an API error answers 502
+  `draft_failed` ("The AI couldn't write a draft this time. Please try again."); the `llm_call` row is still
+  committed. The call uses adaptive thinking and `settings.EFFORT`, like chat.
 
 ## Tests
 - `tests/agent/test_drafting.py` with `fake_anthropic`: the endpoint returns an `unverified` Answer with
