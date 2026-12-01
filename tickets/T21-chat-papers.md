@@ -1,5 +1,5 @@
 # T21 — Build Papers from chat
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** T11, T19 · **Branch:** t21-chat-papers
 
 ## Goal
