@@ -1,5 +1,5 @@
 # T15 — Duplicates on Import, match decisions and the Review list
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** T09, T14 · **Branch:** t15-dedupe-review
 
 ## Goal
