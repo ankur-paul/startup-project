@@ -1,5 +1,5 @@
 # T22 — Web search with sources and preferred sites
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** T19 · **Branch:** t22-web-search
 
 ## Goal
