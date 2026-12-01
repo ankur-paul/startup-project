@@ -25,11 +25,16 @@ Scripting API:
   (thinking, server tool results) as plain dicts in the API's wire format.
 - A request with nothing queued fails with a 400 whose message says so.
 
-Streaming isn't supported yet; T18 adds it here when it needs it.
+Streaming: a request with `"stream": true` (`messages.stream`, `tool_runner(..., stream=True)`)
+gets the same queued reply as SSE events. Each text block streams one `text_delta` per word, so
+`reply("Hello world")` streams "Hello " then "world"; thinking blocks stream their text and
+signature, `tool_use` blocks their input as one `input_json_delta`, other blocks arrive whole.
 """
 
+import copy
 import itertools
 import json
+import re
 from collections import deque
 from collections.abc import Iterator
 from typing import Any
@@ -100,10 +105,66 @@ class FakeAnthropic(AsyncAnthropic):
     def _handle(self, request: httpx2.Request) -> httpx2.Response:
         if not request.url.path.endswith("/v1/messages"):
             return _error(404, f"fake_anthropic doesn't serve {request.url.path}")
-        self.requests.append(json.loads(request.content))
+        body = json.loads(request.content)
+        self.requests.append(body)
         if not self._replies:
             return _error(400, "fake_anthropic: a model call was made with no reply queued")
-        return httpx2.Response(200, json=self._replies.popleft())
+        message = self._replies.popleft()
+        if body.get("stream"):
+            return httpx2.Response(
+                200,
+                content=_sse_body(message),
+                headers={"content-type": "text/event-stream"},
+            )
+        return httpx2.Response(200, json=message)
+
+
+def _words(s: str) -> list[str]:
+    return re.findall(r"\s*\S+\s*", s) or ([s] if s else [])
+
+
+def _block_events(index: int, block: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    """`content_block_start`, its deltas and `content_block_stop` for one block."""
+    kind = block["type"]
+    if kind == "text":
+        start = {**block, "text": ""}
+        deltas = [{"type": "text_delta", "text": word} for word in _words(block["text"])]
+    elif kind == "thinking":
+        start = {**block, "thinking": "", "signature": ""}
+        deltas = []
+        if block["thinking"]:
+            deltas.append({"type": "thinking_delta", "thinking": block["thinking"]})
+        deltas.append({"type": "signature_delta", "signature": block["signature"]})
+    elif kind == "tool_use":
+        start = {**block, "input": {}}
+        deltas = [{"type": "input_json_delta", "partial_json": json.dumps(block["input"])}]
+    else:
+        start, deltas = block, []
+    yield {"type": "content_block_start", "index": index, "content_block": start}
+    for delta in deltas:
+        yield {"type": "content_block_delta", "index": index, "delta": delta}
+    yield {"type": "content_block_stop", "index": index}
+
+
+def _sse_body(message: dict[str, Any]) -> bytes:
+    """`message` as the API streams it."""
+    started = copy.deepcopy(message)
+    started.update(content=[], stop_reason=None, stop_sequence=None)
+    started["usage"]["output_tokens"] = 0
+    events = [{"type": "message_start", "message": started}]
+    for index, block in enumerate(message["content"]):
+        events.extend(_block_events(index, block))
+    events.append(
+        {
+            "type": "message_delta",
+            "delta": {"stop_reason": message["stop_reason"], "stop_sequence": None},
+            "usage": {"output_tokens": message["usage"]["output_tokens"]},
+        }
+    )
+    events.append({"type": "message_stop"})
+    return "".join(
+        f"event: {event['type']}\ndata: {json.dumps(event)}\n\n" for event in events
+    ).encode()
 
 
 def _error(status: int, message: str) -> httpx2.Response:

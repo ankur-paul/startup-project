@@ -1,0 +1,157 @@
+"""One chat turn: run the Tool Runner, stream the reply, store every message (PLAN.md §6.1).
+
+`run_turn(ctx)` loads the conversation (the Teacher's new message is already saved), runs
+`client.beta.messages.tool_runner(..., stream=True)` and, for each model reply:
+
+- puts a `TextDeltaEvent` on `ctx.events` for every text delta;
+- logs the call to `llm_call` (`purpose="chat"`);
+- appends the reply's content blocks unchanged, then the tool results when tools ran;
+- commits, so a turn that fails later keeps the replies before it.
+
+It always ends with a `DoneEvent`. A refusal, a reply cut off at `max_tokens`, or a failed call
+send an `ErrorEvent` first.
+
+The runner sends the full history on every request (`thread=False`), so what the API sees is
+exactly what `history.load` returns.
+"""
+
+import asyncio
+import logging
+import time
+import uuid
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import llm
+from app.agent import history
+from app.agent.events import ChatEvent, DoneEvent, ErrorEvent, TextDeltaEvent
+from app.agent.models import MessageRole
+from app.agent.prompt import SYSTEM_PROMPT
+from app.config import get_settings
+
+log = logging.getLogger(__name__)
+
+PURPOSE = "chat"
+
+REFUSAL_MESSAGE = "I can't help with that request. Try asking it a different way."
+CUT_OFF_MESSAGE = "The reply was too long and got cut off. Try asking for a shorter answer."
+FAILED_MESSAGE = "Something went wrong getting a reply. Please try again."
+CUT_OFF_TOOL_RESULT = "Not run: the reply was cut off before this call finished."
+
+
+@dataclass
+class TurnContext:
+    session: AsyncSession
+    teacher_id: uuid.UUID
+    conversation_id: uuid.UUID
+    events: asyncio.Queue[ChatEvent]
+
+
+def request_params() -> dict[str, Any]:
+    """Everything sent on each request except `messages` and `tools`.
+
+    Nothing here changes per request, so the prefix caches (§6.6). Refusals fall back to another
+    model on the server (§6.1). T22 adds the web search tool.
+    """
+    settings = get_settings()
+    return {
+        "model": settings.MODEL,
+        "max_tokens": llm.DEFAULT_MAX_TOKENS,
+        "thinking": {"type": "adaptive"},
+        "output_config": {"effort": settings.EFFORT},
+        "system": SYSTEM_PROMPT,
+        "cache_control": {"type": "ephemeral"},
+        "betas": ["server-side-fallback-2026-07-01"],
+        "fallbacks": "default",
+    }
+
+
+def build_tools(ctx: TurnContext) -> list[Any]:
+    """The agent's tools for this turn, bound to `ctx`. None yet: T19 adds them."""
+    return []
+
+
+def _content(message: Any) -> list[dict[str, Any]]:
+    """The reply's content blocks as the API sent them."""
+    return [block.to_dict(mode="json") for block in message.content]
+
+
+def _cut_off_tool_results(content: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Error results for the tool calls in a cut-off reply, so the history stays valid."""
+    return [
+        {
+            "type": "tool_result",
+            "tool_use_id": block["id"],
+            "content": CUT_OFF_TOOL_RESULT,
+            "is_error": True,
+        }
+        for block in content
+        if block.get("type") == "tool_use"
+    ]
+
+
+async def _emit(ctx: TurnContext, event: ChatEvent) -> None:
+    await ctx.events.put(event)
+
+
+async def run_turn(ctx: TurnContext) -> None:
+    session = ctx.session
+    runner = None
+    try:
+        messages = await history.load(session, ctx.conversation_id)
+        runner = llm.get_client().beta.messages.tool_runner(
+            **request_params(),
+            tools=build_tools(ctx),
+            messages=messages,
+            stream=True,
+            thread=False,
+        )
+        start = time.perf_counter()
+        async for stream in runner:
+            async for event in stream:
+                if event.type == "content_block_delta" and event.delta.type == "text_delta":
+                    await _emit(ctx, TextDeltaEvent(text=event.delta.text))
+            message = await stream.get_final_message()
+            duration_ms = round((time.perf_counter() - start) * 1000)
+            await llm.log_call(session, PURPOSE, message, duration_ms)
+
+            if message.stop_reason == "refusal":
+                # Every fallback model declined too. The partial reply is discarded, not stored (an
+                # empty or half reply would break the next request).
+                await session.commit()
+                await _emit(ctx, ErrorEvent(message=REFUSAL_MESSAGE))
+                break
+
+            content = _content(message)
+            if content:
+                await history.append(session, ctx.conversation_id, MessageRole.assistant, content)
+
+            if message.stop_reason == "max_tokens":
+                # Keep the partial text. Never run the tools of a cut-off reply.
+                tool_results = _cut_off_tool_results(content)
+                if tool_results:
+                    await history.append(
+                        session, ctx.conversation_id, MessageRole.user, tool_results
+                    )
+                await session.commit()
+                await _emit(ctx, ErrorEvent(message=CUT_OFF_MESSAGE))
+                break
+
+            if message.stop_reason == "tool_use":
+                response = await runner.generate_tool_call_response()
+                if response is not None:
+                    await history.append(
+                        session, ctx.conversation_id, MessageRole.user, list(response["content"])
+                    )
+            await session.commit()
+            start = time.perf_counter()
+    except Exception:
+        log.exception("Chat turn failed (conversation %s)", ctx.conversation_id)
+        await session.rollback()
+        await _emit(ctx, ErrorEvent(message=FAILED_MESSAGE))
+    finally:
+        if runner is not None:
+            await runner.close()
+        await _emit(ctx, DoneEvent())
