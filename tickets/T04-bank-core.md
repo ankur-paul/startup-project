@@ -1,5 +1,5 @@
 # T04 — Bank core: verification rules, TeacherBank and AgentBank
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** T02 · **Branch:** t04-bank-core
 
 ## Goal
