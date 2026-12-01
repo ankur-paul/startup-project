@@ -92,3 +92,12 @@ a short query against a whole Question, so `t-butyl bromide` scores 0.16 against
 normalized_text)` matches the query against the best stretch of the Question (0.87 and 1.0); 0.6 is pg_trgm's
 default and keeps out the demo data's noise (0.56 at most). It uses the same GIN index through `<%`. Question vs
 Question similarity for duplicates (A13, `trigram_similarity`) stays whole-text `similarity`.
+
+## Pass 4: import, T14 (approved 2026-12-01)
+
+**A23. A checked Import gets its `TeacherAction` from the `import_job` row.** The import runs in the worker, with no
+request to issue a `TeacherAction` from. `app/bank/actions.py` gives `checked_import_action(session, import_job_id)`:
+it loads the job from the database and issues a `TeacherAction` for the job's Teacher only when `own_checked_work` is
+true. Only the logged-in `POST /imports` writes that row, so the checkbox at upload is the Teacher's action (PLAN §5).
+Agent code never calls it; `tests/bank/test_teacher_action.py` scans for it. `TeacherBank.import_answer` takes that
+action (Verified, `import_checked`) or `None` (Unverified, `import_unchecked`).
