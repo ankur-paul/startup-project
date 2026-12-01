@@ -2,9 +2,9 @@
 
 - `TeacherBank`: everything. Every write takes a `TeacherAction`, which only the authenticated HTTP
   dependency can issue.
-- `AgentBank`: what the chat agent may do. It reads, saves Questions and adds or revises Unverified
-  drafts. It has no method that can make an Answer Verified, and the agent's tools only ever get an
-  `AgentBank`.
+- `AgentBank`: what the chat agent may do. It reads, saves Questions, adds or revises Unverified
+  drafts and builds Papers. It has no method that can make an Answer Verified, and the agent's
+  tools only ever get an `AgentBank`.
 
 Both classes are thin: the writes are the module functions below, and every status change goes
 through `verification.apply`, which needs a `TeacherAction` for any event the Teacher makes.
@@ -15,7 +15,7 @@ from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from typing import Final
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bank import hooks, search, verification
@@ -24,7 +24,11 @@ from app.bank.models import (
     Answer,
     AnswerStyle,
     AnswerVersion,
+    DuplicateCandidate,
+    DuplicateState,
     Question,
+    QuestionLink,
+    QuestionLinkKind,
     QuestionOrigin,
     SourceKind,
     VerificationStatus,
@@ -34,6 +38,8 @@ from app.bank.normalize import normalize
 from app.bank.search import QuestionFilters
 from app.bank.verification import VerificationEventKind as Kind
 from app.errors import AppError
+from app.papers.models import Paper
+from app.papers.service import ItemIn, PaperService
 
 
 class _Unset:
@@ -115,6 +121,78 @@ class TeacherBank:
         question = await _live_question(self.session, self.teacher_id, question_id)
         question.deleted_at = datetime.now(UTC)
         await self.session.flush()
+
+    # --- Match decisions (T15) ---
+
+    async def merge_question(
+        self, action: TeacherAction | None, new_id: uuid.UUID, into_id: uuid.UUID
+    ) -> Question:
+        """Same: the new wording becomes an alias of the stored Question (`merged_into_id`).
+
+        It's the same Question, so nothing is copied: an Answer of the new Question in a style the
+        stored one lacks moves to it with its status; one in a style the stored one has stays on
+        the merged Question, hidden. No Answer is created and no status changes (PLAN.md §5).
+
+        `action=None` is the system actor of the automatic merge on Import, allowed only for an
+        identical `normalized_text` (A13). Returns the stored Question.
+        """
+        if action is not None:
+            self._check(action)
+        if new_id == into_id:
+            raise AppError(422, "validation_error", "A Question can't be merged into itself.")
+        new = await _live_question(self.session, self.teacher_id, new_id)
+        into = await _live_question(self.session, self.teacher_id, into_id)
+        if action is None and new.normalized_text != into.normalized_text:
+            raise AppError(403, "forbidden", "Only the Teacher can merge different wordings.")
+
+        answers = await self.session.scalars(select(Answer).where(Answer.question_id == new.id))
+        for answer in list(answers):
+            if not await _answer_in_style(
+                self.session, into.id, answer.style, answer.custom_style_name
+            ):
+                answer.question_id = into.id
+                await self.session.flush()  # the next style check sees the move
+        new.merged_into_id = into.id
+        await _decide_candidates(self.session, new.id, into.id, DuplicateState.same)
+        await self.session.flush()
+        return await _saved(self.session, into)
+
+    async def mark_different(
+        self, action: TeacherAction, new_id: uuid.UUID, candidate_id: uuid.UUID
+    ) -> Question:
+        """Different: the candidate is decided `different` and the two become Similar Questions
+        (`question_link(kind='similar')`). Returns the new Question.
+        """
+        self._check(action)
+        if new_id == candidate_id:
+            raise AppError(422, "validation_error", "A Question can't differ from itself.")
+        new = await _live_question(self.session, self.teacher_id, new_id)
+        candidate = await _live_question(self.session, self.teacher_id, candidate_id)
+        await _decide_candidates(self.session, new.id, candidate.id, DuplicateState.different)
+        linked = await self.session.scalar(
+            select(QuestionLink.id).where(
+                or_(
+                    and_(
+                        QuestionLink.question_id == new.id,
+                        QuestionLink.other_question_id == candidate.id,
+                    ),
+                    and_(
+                        QuestionLink.question_id == candidate.id,
+                        QuestionLink.other_question_id == new.id,
+                    ),
+                )
+            )
+        )
+        if linked is None:
+            self.session.add(
+                QuestionLink(
+                    question_id=new.id,
+                    other_question_id=candidate.id,
+                    kind=QuestionLinkKind.similar,
+                )
+            )
+        await self.session.flush()
+        return new
 
     # --- Answers ---
 
@@ -303,6 +381,17 @@ class AgentBank:
             self.session, answer, body_md, VersionAuthor.ai, web_sources, Kind.agent_revise, None
         )
 
+    async def build_paper(self, title: str, items: Iterable[ItemIn]) -> Paper:
+        """A new Paper with `items` in order. An item names a Question and a style, never an
+        Answer, so building one changes no Answer: an Unverified Answer becomes Used Unreviewed only
+        when the Teacher exports the Paper.
+
+        In a savepoint: a refused item (repeated, or not in the bank) must not leave an empty Paper
+        behind, since the chat turn commits after the tool returns the error.
+        """
+        async with self.session.begin_nested():
+            return await PaperService(self.session, self.teacher_id).create(title, items)
+
 
 # --- writes shared by both interfaces ---
 
@@ -353,6 +442,30 @@ async def _answer_in_style(
     )
     return await session.scalar(
         select(Answer).where(Answer.question_id == question_id, Answer.style == style, name_matches)
+    )
+
+
+async def _decide_candidates(
+    session: AsyncSession, new_id: uuid.UUID, candidate_id: uuid.UUID, state: DuplicateState
+) -> None:
+    """Every pending `duplicate_candidate` for this pair, either way round, gets the decision."""
+    await session.execute(
+        update(DuplicateCandidate)
+        .where(
+            DuplicateCandidate.state == DuplicateState.pending,
+            or_(
+                and_(
+                    DuplicateCandidate.new_question_id == new_id,
+                    DuplicateCandidate.candidate_question_id == candidate_id,
+                ),
+                and_(
+                    DuplicateCandidate.new_question_id == candidate_id,
+                    DuplicateCandidate.candidate_question_id == new_id,
+                ),
+            ),
+        )
+        .values(state=state)
+        .execution_options(synchronize_session="fetch")
     )
 
 

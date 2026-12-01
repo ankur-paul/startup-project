@@ -5,7 +5,7 @@
 1. `detect_format`: the safety checks, then `own` or `other`.
 2. `store_own`: an own-format file goes straight into the bank with the file's status.
 3. `extract_other`: any other file. A placeholder until T16 (AI extraction).
-4. `dedupe`: a placeholder until T15.
+4. `dedupe`: merges exact duplicates and sends near duplicates to Review (T15).
 5. `write_summary`: `{questionsAdded, possibleDuplicates, needsReview, unreadable}`.
 
 The whole Import is one transaction: a file that can't be read adds nothing and ends `failed`, with
@@ -25,7 +25,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.uploads import sniff_image
 from app.bank.actions import checked_import_action
-from app.bank.models import QuestionOrigin, Upload
+from app.bank.dedupe import dedupe_question
+from app.bank.models import DuplicateOrigin, QuestionOrigin, Upload
 from app.bank.service import TeacherBank
 from app.errors import AppError
 from app.imports.models import ImportFormat, ImportJob, ImportState
@@ -161,9 +162,20 @@ async def extract_other(session: AsyncSession, job: ImportJob) -> Outcome:
 async def dedupe(
     session: AsyncSession, job: ImportJob, question_ids: list[uuid.UUID]
 ) -> tuple[list[uuid.UUID], int]:
-    """Placeholder until T15. Returns the Questions still new after merging exact duplicates, and
-    how many possible duplicates went to Review."""
-    return question_ids, 0
+    """Checks each new Question against the bank, in file order (PLAN.md §7, A13). Returns the
+    Questions still new after merging exact duplicates, and how many possible duplicates went to
+    Review. A possible duplicate is still added; the Teacher decides Same or Different later."""
+    added: list[uuid.UUID] = []
+    possible = 0
+    for question_id in question_ids:
+        outcome = await dedupe_question(
+            session, job.teacher_id, question_id, DuplicateOrigin.import_
+        )
+        if outcome != "merged":
+            added.append(question_id)
+        if outcome == "candidate":
+            possible += 1
+    return added, possible
 
 
 # --- 5. summary -----------------------------------------------------------------------------------

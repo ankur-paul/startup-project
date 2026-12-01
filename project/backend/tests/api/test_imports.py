@@ -56,15 +56,17 @@ async def test_upload_two_files_then_the_worker_gives_summaries(
     statuses = [(await auth_client.get(f"/imports/{i['id']}")).json() for i in imports]
     for status in statuses:
         assert status["state"] == "done" and status["format"] == "own", status
-        assert status["summary"] == {
-            "questionsAdded": 3,
+        assert "error" not in status or status["error"] is None
+    # Both files hold the same Questions: whichever runs second merges into the first (T15).
+    assert sorted(s["summary"]["questionsAdded"] for s in statuses) == [0, 3]
+    for status in statuses:
+        assert {k: v for k, v in status["summary"].items() if k != "questionsAdded"} == {
             "possibleDuplicates": 0,
             "needsReview": 0,
             "unreadable": 0,
         }
-        assert "error" not in status or status["error"] is None
     questions = (await auth_client.get("/questions")).json()
-    assert len(questions) == 6
+    assert len(questions) == 3
     assert sum(len(q["answers"]) for q in questions) == 2
 
 

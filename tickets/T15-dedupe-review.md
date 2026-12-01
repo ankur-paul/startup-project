@@ -1,5 +1,5 @@
 # T15 — Duplicates on Import, match decisions and the Review list
-**Status:** TODO
+**Status:** DONE
 **Prereqs:** T09, T14 · **Branch:** t15-dedupe-review
 
 ## Goal
@@ -31,6 +31,20 @@ Paths under `project/backend/`.
 ## Details
 - A different compound is never an exact duplicate (`normalize` keeps formulas).
 - Merged Questions stay hidden from lists and search (T05, T09 already filter them).
+- Done as built: a new Question is checked only against older live Questions, so two copies in one Import pair up
+  once, the newer pointing at the older (A24). `merge_question(None, …)` (the system actor) refuses unless both
+  texts normalise the same (A25).
+- Done as built: `merge_question` and `mark_different` also set every pending candidate for the pair, either way
+  round, to `same` / `different`. Same returns the stored Question, Different the new one (A27).
+- Done as built: `GET /review` lists only import-origin candidates whose two Questions are both live (A26), and
+  `answersToCheck` skips Answers on hidden Questions. Time ties fall back to file order, then style (A28).
+  `pending_candidate` lives in `app/bank/dedupe.py`; `/match-decisions` answers 404 `not_found` for a pair that
+  isn't waiting for a decision.
+- Done as built: the "Verified never appears" test checks that the set of Verified Answers is unchanged by either
+  decision. Same moves a Verified Answer to the stored Question by design (Scope), so the Question-level wording
+  can't hold literally.
+- Done as built: T14's `test_upload_two_files_then_the_worker_gives_summaries` imports the same Questions in two
+  files; it now expects the second to add 0 and the bank to hold 3.
 
 ## Tests
 - `tests/bank/test_dedupe.py`: identical text merges; a reworded copy creates a candidate; a different compound
@@ -45,7 +59,7 @@ reworded Question → `GET /review` lists it under `possibleDuplicates`; `POST /
 it disappear from Review.
 
 ## Done when
-- [ ] Exact duplicates merge and near duplicates become candidates on Import
-- [ ] `POST /match-decisions` handles import-origin same/different
-- [ ] `GET /review` returns all three groups in the right order
-- [ ] Committed: `T15: import dedupe and review`
+- [x] Exact duplicates merge and near duplicates become candidates on Import
+- [x] `POST /match-decisions` handles import-origin same/different
+- [x] `GET /review` returns all three groups in the right order
+- [x] Committed: `T15: import dedupe and review`
