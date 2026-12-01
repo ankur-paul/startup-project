@@ -1,5 +1,5 @@
 # T17 — Tag chapter and topics in the background
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** T06, T10 · **Branch:** t17-tagging
 
 ## Goal
