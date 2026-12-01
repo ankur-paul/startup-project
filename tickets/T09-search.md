@@ -1,5 +1,5 @@
 # T09 — Search: keyword and fuzzy, fused ranking, bank filters
-**Status:** IN PROGRESS
+**Status:** DONE
 **Prereqs:** T05 · **Branch:** t09-search
 
 ## Goal
@@ -22,6 +22,13 @@ Paths under `project/backend/`.
 ## Details
 - The search code never decides Match vs Similar Question (§7).
 - Use the `simple` text-search config so chemical names aren't stemmed.
+- Done as built: the trigram leg uses `word_similarity(normalize(q), normalized_text) ≥ 0.6` through the `%>`
+  operator, not `similarity ≥ 0.2` (A22): whole-text `similarity` scored the two test queries 0.16 and 0.12 against
+  their targets. `trigram_similarity` stays whole-text `similarity`, as A13 needs.
+- Done as built: `QuestionFilters` and the live-Question conditions moved to `search.py` (`matching`, `live`) so
+  the legs can filter; `service.py` re-exports `QuestionFilters`. Each leg ranks its top 50 before fusion.
+  `GET /questions?q=` returns the top 50; a blank `q` lists everything as before. Keyword queries are AND
+  (`websearch_to_tsquery`).
 
 ## Tests
 - `tests/bank/test_search.py`: `t-butyl bromide` finds the `tert-butyl bromide` Question first; `\ce{CH3CH2Br}`
@@ -33,6 +40,6 @@ After `seed-demo`: `curl -b jar 'localhost:8000/questions?q=t-butyl%20bromide'` 
 is first.
 
 ## Done when
-- [ ] Keyword and trigram legs fused with RRF, with a `vector_leg` hook returning `[]`
-- [ ] `GET /questions?q=` and `AgentBank.search` return fused results
-- [ ] Committed: `T09: keyword and fuzzy search`
+- [x] Keyword and trigram legs fused with RRF, with a `vector_leg` hook returning `[]`
+- [x] `GET /questions?q=` and `AgentBank.search` return fused results
+- [x] Committed: `T09: keyword and fuzzy search`
