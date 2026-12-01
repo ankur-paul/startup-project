@@ -86,8 +86,6 @@ def set_password(email: str = typer.Option(...), password: str = _PASSWORD) -> N
 @app.command("enqueue-ping")
 def enqueue_ping(message: str = "hello") -> None:
     """Queue a `ping` job; the worker then logs `job ping done`."""
-    import asyncio
-
     from app.db.session import get_engine, get_sessionmaker
     from app.jobs.queue import enqueue
 

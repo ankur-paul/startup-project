@@ -1,5 +1,5 @@
 # T07 — Job queue and worker
-**Status:** IN PROGRESS
+**Status:** DONE
 **Prereqs:** T02 · **Branch:** t07-job-queue
 
 ## Goal
@@ -22,6 +22,14 @@ Paths under `project/backend/app/jobs/`.
 ## Details
 - One worker process in v1, but the SKIP LOCKED claim keeps two workers safe.
 - A job's handler gets its own session; the job row update commits with the handler's work.
+- Done as built: the handler runs inside a savepoint in the job's transaction. If it raises, only its
+  writes roll back; the job row stays locked and its failure is committed. Handlers must not commit.
+- Done as built: `mark_failed(job, error, *, retry=True)`. `retry=False` fails the job at once, which is how
+  an unknown kind fails with `no handler` (1 attempt, no retries). Backoff counts the attempt from 0, so the
+  two retries wait 10s and then 20s.
+- Done as built: the `running` state is never written. The row lock marks a running job, and the state goes
+  straight from `queued` to `done` or `failed` when the transaction commits.
+- Done as built: `app/worker.py` also exposes `run_job` and `run_once`, so the tests use the worker's own path.
 
 ## Tests
 - `tests/jobs/test_queue.py`: enqueue → claim → done; a raising handler retries with growing `run_after` and ends
@@ -31,7 +39,7 @@ Paths under `project/backend/app/jobs/`.
 `docker compose exec api python -m app.cli enqueue-ping` → `docker compose logs worker` shows `job ping done`.
 
 ## Done when
-- [ ] `enqueue`, claim, retry and fail work as in A16
-- [ ] Handlers in `jobs.py` / `*_jobs.py` modules are found automatically
-- [ ] The worker runs a `ping` job end to end
-- [ ] Committed: `T07: job queue and worker`
+- [x] `enqueue`, claim, retry and fail work as in A16
+- [x] Handlers in `jobs.py` / `*_jobs.py` modules are found automatically
+- [x] The worker runs a `ping` job end to end
+- [x] Committed: `T07: job queue and worker`
