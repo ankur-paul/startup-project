@@ -40,10 +40,11 @@ def test_cannot_be_changed_after_issue():
 
 
 def test_no_agent_module_mentions_the_issue_key():
+    banned = ("ISSUE_KEY", "TeacherAction.issue", "checked_import_action")  # A23
     offenders = [
         str(path.relative_to(APP.parent))
         for path in (APP / "agent").rglob("*.py")
-        if "ISSUE_KEY" in path.read_text() or "TeacherAction.issue" in path.read_text()
+        if any(word in path.read_text() for word in banned)
     ]
     assert offenders == []
 
