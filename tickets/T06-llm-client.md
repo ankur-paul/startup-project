@@ -1,5 +1,5 @@
 # T06 — LLM client wrapper and cost log
-**Status:** TODO
+**Status:** BLOCKED (needs human: run llm-ping with a real ANTHROPIC_API_KEY)
 **Prereqs:** T02 · **Branch:** t06-llm-client
 
 ## Goal
@@ -26,6 +26,13 @@ Paths under `project/backend/`.
 ## Details
 - No retries here beyond the SDK's defaults.
 - Never log message content to `llm_call`, only counts and metadata.
+- Done as built: `create`/`parse` also default `max_tokens` to 16000. `log_call` adds and flushes; the
+  caller's commit saves the row.
+- Done as built: `fake_anthropic` is a real `AsyncAnthropic` on an `httpx2.MockTransport` that serves queued
+  replies, so `parse` and `beta.messages.tool_runner` run the SDK's own code and the runner really calls the
+  tools in scripted `tool_use` turns. Builders: `reply()`, `text()`, `tool_use()`; sent bodies in
+  `fake.requests`. No streaming yet (T18 adds it).
+- Done as built: `llm-ping` sends `output_config={"effort": "low"}` to keep the ping cheap.
 
 ## Tests
 - `tests/test_llm.py`: `create` with the fake client writes one `llm_call` row with the token counts from the fake
@@ -36,7 +43,7 @@ With a real key in `.env`: `docker compose exec api python -m app.cli llm-ping` 
 `select purpose, input_tokens from llm_call` shows the row.
 
 ## Done when
-- [ ] `app/llm.py` wraps create/parse and logs every call
-- [ ] `fake_anthropic` fixture can script plain replies and tool-runner turns
+- [x] `app/llm.py` wraps create/parse and logs every call
+- [x] `fake_anthropic` fixture can script plain replies and tool-runner turns
 - [ ] `llm-ping` works against the real API
 - [ ] Committed: `T06: llm client and cost log`
