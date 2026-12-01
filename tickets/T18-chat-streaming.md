@@ -1,5 +1,5 @@
 # T18 — Chat: conversations and streaming replies
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** T03, T06 · **Branch:** t18-chat-streaming
 
 ## Goal
