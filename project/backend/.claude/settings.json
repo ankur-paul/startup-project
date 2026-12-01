@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{ echo 'Ticket board (python3 tickets/board.py from the repo root; rules in tickets/README.md):'; python3 \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --show-toplevel)/tickets/board.py\"; } 2>/dev/null || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
