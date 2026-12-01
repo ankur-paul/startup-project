@@ -108,6 +108,22 @@ docker compose exec api python -m app.papers.template.make_reference
 The paragraph styles (`CC Question`, `CC Answer Style`, `CC Answer`) are the contract the own-format Import reads:
 see the docstring of `app/papers/docx_export.py` before changing them.
 
+## Import
+
+`POST /imports` (multipart: `files` and one `ownCheckedWork` flag per file, in the same order) stores each file
+under `STORAGE_DIR/imports/`, adds an `import_job` and queues an `import_file` job; `GET /imports/:id` gives its
+state, summary and, for a file it couldn't read, the reason. A file over `MAX_UPLOAD_MB` refuses the request.
+
+```bash
+curl -b jar -F files=@answer_key.docx -F ownCheckedWork=true localhost:8000/imports
+```
+
+The worker runs `app/imports/pipeline.py`: the safety checks (`safety.py`: `.docx` only, `MAX_UPLOAD_MB`,
+`MAX_UNZIPPED_MB`), then a file in our own format goes straight into the bank (`own_format.py`), Verified if the
+Teacher ticked "my own checked work" (A23), Unverified if not. Other files fail with "Only our own format is
+supported yet" until T16. The round-trip test (`tests/imports/test_round_trip.py`) exports a Paper and imports it
+back: run it after any change to the export or the reader.
+
 ## Where code goes
 
 | Path | What |

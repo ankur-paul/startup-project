@@ -152,6 +152,41 @@ class TeacherBank:
             actor=action,
         )
 
+    async def import_answer(
+        self,
+        action: TeacherAction | None,
+        question_id: uuid.UUID,
+        style: AnswerStyle,
+        body_md: str,
+        custom_style_name: str | None = None,
+    ) -> Answer:
+        """An Answer read from an imported file (`source='import'`). With the Teacher's action from
+        `checked_import_action` it's Verified; with None, Unverified (PLAN.md §5, A23).
+        409 `answer_exists` when the Question already has an Answer in that style.
+        """
+        if action is not None:
+            self._check(action)
+        question = await _live_question(self.session, self.teacher_id, question_id)
+        custom_style_name = _custom_name(style, custom_style_name)
+        if await _answer_in_style(self.session, question.id, style, custom_style_name):
+            raise AppError(
+                409, "answer_exists", "This Question already has an Answer in that style."
+            )
+        return await _create_answer(
+            self.session,
+            teacher_id=self.teacher_id,
+            question_id=question.id,
+            style=style,
+            custom_style_name=custom_style_name,
+            source=SourceKind.import_,
+            body_md=body_md,
+            author=VersionAuthor.import_,
+            web_sources=None,
+            derived_from_answer_id=None,
+            kind=Kind.import_checked if action is not None else Kind.import_unchecked,
+            actor=action,
+        )
+
     async def edit_answer(
         self, action: TeacherAction, answer_id: uuid.UUID, body_md: str, approve: bool
     ) -> Answer:
