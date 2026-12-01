@@ -92,6 +92,22 @@ curl -H "X-Admin-Token: $ADMIN_TOKEN" localhost:8000/admin/metrics
 
 Days and weeks are in IST, weeks start on Monday (A19). With `ADMIN_TOKEN` unset, the endpoint always returns 401.
 
+## Word export
+
+`POST /papers/:id/export` writes the Question Paper and the Answer Key to `STORAGE_DIR/exports/` and returns
+their `/files/exports/…` URLs; `GET /papers/:id/preview` gives the same content as HTML. The header shows the
+`CENTRE_NAME` setting. Pandoc runs in the API image (the `Dockerfile` installs it), so run the export tests there.
+
+The Word template is `app/papers/template/reference.docx`. To change its look, edit `make_reference.py` next to it,
+then rebuild it and commit both:
+
+```bash
+docker compose exec api python -m app.papers.template.make_reference
+```
+
+The paragraph styles (`CC Question`, `CC Answer Style`, `CC Answer`) are the contract the own-format Import reads:
+see the docstring of `app/papers/docx_export.py` before changing them.
+
 ## Where code goes
 
 | Path | What |

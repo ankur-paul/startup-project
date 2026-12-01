@@ -340,7 +340,7 @@ interface Paper { id: string; title: string; items: PaperItem[]; updatedAt: stri
 | `GET /papers`, `POST /papers`, `GET /papers/:id`, `PUT /papers/:id`, `DELETE /papers/:id` | Papers |
 | `GET /papers/:id/export-check` | `{ unverified: PaperItem[] }` before export |
 | `POST /papers/:id/export` | `{ acceptUnverified: boolean }`, returns `{ questionPaperUrl, answerKeyUrl }` |
-| `GET /papers/:id/preview` | Formatted HTML of both documents for the Preview modal |
+| `GET /papers/:id/preview` | Formatted HTML of both documents for the Preview modal: an HTML fragment, maths as MathML, each block a `<div data-custom-style="CC Question">` (or `CC Answer Style`, `CC Answer`) to style like the Word file |
 | `GET /settings`, `PUT /settings` | `{ preferredSites: string[] }` |
 | `POST /uploads/images` | Image attachments for the editor; returns `{ url }` to put in the Markdown |
 | `GET /files/{area}/{name}` | Downloads: uploaded images (`uploads`) and exported Word files (`exports`). Every URL the API returns for a file points here |

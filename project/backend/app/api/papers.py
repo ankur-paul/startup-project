@@ -80,6 +80,27 @@ async def export_check(paper_id: uuid.UUID, papers: Papers) -> schemas.ExportChe
     return schemas.ExportCheckResponse(unverified=[_item_out(r) for r in resolved if r.needs_check])
 
 
+@router.post("/papers/{paper_id}/export", response_model=schemas.ExportResponse)
+async def export_paper(
+    paper_id: uuid.UUID, body: schemas.ExportRequest, papers: Papers
+) -> schemas.ExportResponse:
+    """Both Word files. 409 `unverified_items` if an item isn't Verified and `acceptUnverified`
+    is false; the list comes from `export-check`."""
+    files = await papers.export(paper_id, body.accept_unverified)
+    await papers.session.commit()
+    return schemas.ExportResponse(
+        question_paper_url=files.question_paper_url, answer_key_url=files.answer_key_url
+    )
+
+
+@router.get("/papers/{paper_id}/preview", response_model=schemas.PreviewResponse)
+async def preview_paper(paper_id: uuid.UUID, papers: Papers) -> schemas.PreviewResponse:
+    preview = await papers.preview(paper_id)
+    return schemas.PreviewResponse(
+        question_paper_html=preview.question_paper_html, answer_key_html=preview.answer_key_html
+    )
+
+
 def _items_in(items: list[schemas.PaperItemIn]) -> list[ItemIn]:
     return [ItemIn(i.question_id, i.answer_style, i.custom_style_name) for i in items]
 
