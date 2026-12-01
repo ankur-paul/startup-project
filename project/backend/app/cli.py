@@ -101,6 +101,42 @@ def enqueue_ping(message: str = "hello") -> None:
     typer.echo(f"queued ping job {asyncio.run(_enqueue())}")
 
 
+@app.command("seed-demo")
+def seed_demo(
+    email: str | None = typer.Option(None, help="The Teacher to seed. Default: the only Teacher."),
+) -> None:
+    """Fill a Teacher's bank with about 12 chemistry Questions, some Verified, some not."""
+    from sqlalchemy import func, select
+
+    from app.api.auth import normalize_email
+    from app.bank.models import Teacher
+    from app.db.session import get_engine, get_sessionmaker
+    from app.seed_demo import seed
+
+    async def run() -> tuple[str, int, int]:
+        try:
+            async with get_sessionmaker()() as session:
+                query = select(Teacher)
+                if email is not None:
+                    query = query.where(func.lower(Teacher.email) == normalize_email(email))
+                teachers = list(await session.scalars(query.limit(2)))
+                if len(teachers) != 1:
+                    raise typer.BadParameter(
+                        f"No Teacher with email {email}."
+                        if email is not None
+                        else "Pass --email: there isn't exactly one Teacher. "
+                        "Create one with create-teacher."
+                    )
+                added, skipped = await seed(session, teachers[0])
+                await session.commit()
+                return teachers[0].email, added, skipped
+        finally:
+            await get_engine().dispose()
+
+    who, added, skipped = asyncio.run(run())
+    typer.echo(f"Seeded {who}: {added} Questions added, {skipped} already there.")
+
+
 # --- llm ---
 
 
