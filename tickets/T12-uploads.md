@@ -1,5 +1,5 @@
 # T12 — Image uploads
-**Status:** TODO
+**Status:** DONE
 **Prereqs:** T03 · **Branch:** t12-uploads
 
 ## Goal
@@ -16,6 +16,8 @@ Paths under `project/backend/`.
 ## Details
 - Serving is already done by `GET /files/uploads/{name}` (T03).
 - T13 resolves `/files/uploads/...` links in Markdown to disk paths when exporting.
+- Done as built: the type comes from the magic bytes alone; the declared content type and file name are
+  ignored, so a PNG sent as `image/jpeg` is stored as `.png`. JPEGs are saved as `.jpg`. Success is 200.
 
 ## Tests
 - `tests/api/test_uploads.py`: a PNG uploads and is served back; a `.txt` renamed to `.png` → 415; 11 MB → 413.
@@ -25,5 +27,5 @@ Paths under `project/backend/`.
 `curl -b jar localhost:8000/files/uploads/<id>.png -o out.png` returns the same file.
 
 ## Done when
-- [ ] Upload validates type and size and returns a working URL
-- [ ] Committed: `T12: image uploads`
+- [x] Upload validates type and size and returns a working URL
+- [x] Committed: `T12: image uploads`
