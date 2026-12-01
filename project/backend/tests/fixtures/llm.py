@@ -16,6 +16,7 @@ Scripting API:
         reply(tool_use("search_bank", {"query": "SN1"})),      #   stop_reason "tool_use"
         reply("Found 2 similar questions."),                   #   ... then the final reply
     )
+    fake_anthropic.queue(lambda request: reply(...))           # built when the request comes in
     fake_anthropic.requests      # the JSON bodies sent, oldest first
 
 - `reply(*blocks, stop_reason=None, input_tokens=10, output_tokens=5, cache_read_input_tokens=0,
@@ -23,6 +24,8 @@ Scripting API:
   `stop_reason` defaults to `"tool_use"` when there's a `tool_use` block, else `"end_turn"`.
 - `text(s)` and `tool_use(name, input, id=None)` build content blocks; pass other block shapes
   (thinking, server tool results) as plain dicts in the API's wire format.
+- A queued function gets the request's JSON body and returns the reply, so a scripted tool call can
+  use an id an earlier tool returned (`last_tool_result(request)`).
 - A request with nothing queued fails with a 400 whose message says so.
 
 Streaming: a request with `"stream": true` (`messages.stream`, `tool_runner(..., stream=True)`)
@@ -36,7 +39,7 @@ import itertools
 import json
 import re
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import httpx2
@@ -87,9 +90,20 @@ def reply(
     }
 
 
+def last_tool_result(request: dict[str, Any]) -> Any:
+    """The JSON of the last tool result in `request`'s messages."""
+    for block in reversed(request["messages"][-1]["content"]):
+        if block.get("type") == "tool_result":
+            return json.loads(block["content"])
+    raise AssertionError("the request's last message has no tool result")
+
+
+Reply = dict[str, Any] | Callable[[dict[str, Any]], dict[str, Any]]
+
+
 class FakeAnthropic(AsyncAnthropic):
     def __init__(self) -> None:
-        self._replies: deque[dict[str, Any]] = deque()
+        self._replies: deque[Reply] = deque()
         self.requests: list[dict[str, Any]] = []
         transport = httpx2.MockTransport(self._handle)
         super().__init__(
@@ -98,8 +112,8 @@ class FakeAnthropic(AsyncAnthropic):
             http_client=httpx2.AsyncClient(transport=transport),
         )
 
-    def queue(self, *replies: dict[str, Any]) -> None:
-        """Add replies, served one per request in order."""
+    def queue(self, *replies: Reply) -> None:
+        """Add replies, served one per request in order. A function is called with the request."""
         self._replies.extend(replies)
 
     def _handle(self, request: httpx2.Request) -> httpx2.Response:
@@ -109,7 +123,8 @@ class FakeAnthropic(AsyncAnthropic):
         self.requests.append(body)
         if not self._replies:
             return _error(400, "fake_anthropic: a model call was made with no reply queued")
-        message = self._replies.popleft()
+        queued = self._replies.popleft()
+        message = queued(body) if callable(queued) else queued
         if body.get("stream"):
             return httpx2.Response(
                 200,

@@ -3,7 +3,8 @@
 `run_turn(ctx)` loads the conversation (the Teacher's new message is already saved), runs
 `client.beta.messages.tool_runner(..., stream=True)` and, for each model reply:
 
-- puts a `TextDeltaEvent` on `ctx.events` for every text delta;
+- puts a `TextDeltaEvent` on `ctx.events` for every text delta, and a `StatusEvent` when a call
+  to one of our tools starts (the tools themselves send the domain events);
 - logs the call to `llm_call` (`purpose="chat"`);
 - appends the reply's content blocks unchanged, then the tool results when tools ran;
 - commits, so a turn that fails later keeps the replies before it.
@@ -26,9 +27,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import llm
 from app.agent import history
-from app.agent.events import ChatEvent, DoneEvent, ErrorEvent, TextDeltaEvent
+from app.agent.events import ChatEvent, DoneEvent, ErrorEvent, StatusEvent, TextDeltaEvent
 from app.agent.models import MessageRole
 from app.agent.prompt import SYSTEM_PROMPT
+from app.agent.tools import make_tools
+from app.bank.service import AgentBank
 from app.config import get_settings
 
 log = logging.getLogger(__name__)
@@ -39,6 +42,16 @@ REFUSAL_MESSAGE = "I can't help with that request. Try asking it a different way
 CUT_OFF_MESSAGE = "The reply was too long and got cut off. Try asking for a shorter answer."
 FAILED_MESSAGE = "Something went wrong getting a reply. Please try again."
 CUT_OFF_TOOL_RESULT = "Not run: the reply was cut off before this call finished."
+
+SEARCHING = "Searching your bank…"
+WRITING = "Writing an answer…"
+TOOL_STATUS = {
+    "search_bank": SEARCHING,
+    "get_question": SEARCHING,
+    "add_draft_answer": WRITING,
+    "revise_draft_answer": WRITING,
+}
+"""The status line shown while a tool call streams in. Tools not listed show none."""
 
 
 @dataclass
@@ -69,8 +82,8 @@ def request_params() -> dict[str, Any]:
 
 
 def build_tools(ctx: TurnContext) -> list[Any]:
-    """The agent's tools for this turn, bound to `ctx`. None yet: T19 adds them."""
-    return []
+    """The agent's tools for this turn. They only ever get an `AgentBank` (ADR 0001)."""
+    return make_tools(ctx, AgentBank(ctx.session, ctx.teacher_id))
 
 
 def _content(message: Any) -> list[dict[str, Any]]:
@@ -113,6 +126,10 @@ async def run_turn(ctx: TurnContext) -> None:
             async for event in stream:
                 if event.type == "content_block_delta" and event.delta.type == "text_delta":
                     await _emit(ctx, TextDeltaEvent(text=event.delta.text))
+                elif event.type == "content_block_start" and event.content_block.type == "tool_use":
+                    status = TOOL_STATUS.get(event.content_block.name)
+                    if status is not None:
+                        await _emit(ctx, StatusEvent(text=status))
             message = await stream.get_final_message()
             duration_ms = round((time.perf_counter() - start) * 1000)
             await llm.log_call(session, PURPOSE, message, duration_ms)
