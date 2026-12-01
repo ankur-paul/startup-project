@@ -19,11 +19,18 @@ from anthropic.lib.tools import BetaAsyncFunctionTool
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from app.agent.events import AnswerEvent, ApprovalRequestedEvent, QuestionSavedEvent
+from app.agent.events import (
+    AnswerEvent,
+    ApprovalRequestedEvent,
+    PaperCreatedEvent,
+    PaperSummary,
+    QuestionSavedEvent,
+)
 from app.api import schemas, serializers
 from app.bank.models import Answer, AnswerStyle, SourceKind, VerificationStatus
 from app.bank.service import AgentBank
 from app.errors import AppError
+from app.papers.service import ItemIn, PaperService
 
 if TYPE_CHECKING:
     from app.agent.runner import TurnContext
@@ -32,6 +39,12 @@ if TYPE_CHECKING:
 class WebSourceIn(BaseModel):
     title: str = Field(min_length=1)
     url: str = Field(min_length=1)
+
+
+class PaperItemArg(BaseModel):
+    question_id: uuid.UUID
+    style: AnswerStyle
+    custom_style_name: str | None = None
 
 
 Body = Annotated[str, Field(min_length=1)]
@@ -220,6 +233,50 @@ def make_tools(ctx: "TurnContext", bank: AgentBank) -> list[BetaAsyncFunctionToo
 
     @beta_async_tool
     @_recoverable
+    async def build_paper(
+        title: Annotated[str, Field(min_length=1)],
+        items: Annotated[list[PaperItemArg], Field(min_length=1)],
+    ) -> str:
+        """Create a Paper from bank Questions and show the Teacher a summary card to open it.
+
+        Call it once the questions are picked and any missing Answers are drafted. Each item
+        names a Question and the Answer Style to print: pick a style the Question has a Verified
+        Answer in when there is one.
+
+        Args:
+            title: The Paper's title, e.g. "Aldehydes: class test".
+            items: The Questions in Paper order, each once, with the style of Answer to use.
+        """
+        paper = await bank.build_paper(
+            title, [ItemIn(i.question_id, i.style, i.custom_style_name) for i in items]
+        )
+        resolved = await PaperService(session, bank.teacher_id).resolve_items(paper.id)
+        out = schemas.Paper(
+            id=paper.id,
+            title=paper.title,
+            items=[
+                schemas.PaperItem(
+                    question_id=r.item.question_id,
+                    answer_style=r.item.style,
+                    custom_style_name=r.item.custom_style_name,
+                    answer_id=r.answer.id if r.answer else None,
+                )
+                for r in resolved
+            ],
+            updated_at=paper.updated_at,
+        )
+        statuses = [r.answer.status if r.answer else None for r in resolved]
+        summary = PaperSummary(
+            questions=len(resolved),
+            verified=statuses.count(VerificationStatus.verified),
+            unverified=sum(s not in (None, VerificationStatus.verified) for s in statuses),
+            missing=statuses.count(None),
+        )
+        await ctx.events.put(PaperCreatedEvent(paper=out, summary=summary))
+        return _json({"paperId": str(paper.id), **summary.model_dump()})
+
+    @beta_async_tool
+    @_recoverable
     async def request_approval(answer_id: uuid.UUID) -> str:
         """Highlight the Approve button on an Answer's card. Changes nothing: only the Teacher
         can approve, by pressing the button.
@@ -243,5 +300,6 @@ def make_tools(ctx: "TurnContext", bank: AgentBank) -> list[BetaAsyncFunctionToo
         save_question,
         add_draft_answer,
         revise_draft_answer,
+        build_paper,
         request_approval,
     ]
