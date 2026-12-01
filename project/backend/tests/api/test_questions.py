@@ -1,0 +1,144 @@
+"""`/questions`: list and filters, detail, tags, delete (T05)."""
+
+import uuid
+
+from app.bank.models import (
+    AnswerStyle,
+    QuestionLink,
+    QuestionLinkKind,
+    QuestionOrigin,
+    SourceKind,
+)
+from app.papers.models import Paper, PaperItem
+
+SHORT = AnswerStyle.short
+MANUAL = QuestionOrigin.manual
+
+
+async def test_detail_has_answers_links_and_papers(
+    auth_client, db_session, teacher, api_bank, api_action
+):
+    question = await api_bank.create_question(
+        r"Write the SN1 hydrolysis of \ce{(CH3)3CBr}.",
+        MANUAL,
+        chapter="Haloalkanes",
+        topics=["SN1"],
+    )
+    other = await api_bank.create_question("Define SN2.", MANUAL)
+    answer = await api_bank.save_answer(api_action, question.id, SHORT, "Two steps.", approve=True)
+    paper = Paper(teacher_id=teacher.id, title="Unit test")
+    db_session.add(paper)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            PaperItem(paper_id=paper.id, position=0, question_id=question.id, style=SHORT),
+            QuestionLink(
+                question_id=other.id, other_question_id=question.id, kind=QuestionLinkKind.similar
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    response = await auth_client.get(f"/questions/{question.id}")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["body"] == r"Write the SN1 hydrolysis of \ce{(CH3)3CBr}."
+    assert (body["chapter"], body["topics"]) == ("Haloalkanes", ["SN1"])
+    assert body["similarQuestionIds"] == [str(other.id)]
+    assert body["usedInPaperIds"] == [str(paper.id)]
+    [out] = body["answers"]
+    assert out["id"] == str(answer.id)
+    assert out["questionId"] == str(question.id)
+    assert (out["style"], out["status"], out["source"]) == ("short", "verified", "teacher")
+    assert (out["body"], out["version"]) == ("Two steps.", 1)
+    assert out["customStyleName"] is None and out["derivedFromAnswerId"] is None
+    assert out["webSources"] == []
+    # The link is symmetric.
+    other_body = (await auth_client.get(f"/questions/{other.id}")).json()
+    assert other_body["similarQuestionIds"] == [str(question.id)]
+
+
+async def test_unknown_question_is_404(auth_client):
+    response = await auth_client.get(f"/questions/{uuid.uuid4()}")
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"
+
+
+async def test_patch_tags_changes_only_what_is_sent(auth_client, api_bank):
+    question = await api_bank.create_question(
+        "Define a buffer.", MANUAL, chapter="Equilibrium", topics=["buffers"]
+    )
+    url = f"/questions/{question.id}"
+
+    response = await auth_client.patch(url, json={"topics": ["buffers", "pH"]})
+    assert response.status_code == 200
+    assert (response.json()["chapter"], response.json()["topics"]) == (
+        "Equilibrium",
+        ["buffers", "pH"],
+    )
+
+    response = await auth_client.patch(url, json={"chapter": "Ionic equilibrium"})
+    assert response.json()["chapter"] == "Ionic equilibrium"
+    assert response.json()["topics"] == ["buffers", "pH"]
+
+    response = await auth_client.patch(url, json={"chapter": None})
+    assert response.json()["chapter"] is None
+    assert (await auth_client.get(url)).json()["topics"] == ["buffers", "pH"]
+
+
+async def test_delete_hides_the_question(auth_client, api_bank):
+    question = await api_bank.create_question("Define a catalyst.", MANUAL)
+    kept = await api_bank.create_question("Define an inhibitor.", MANUAL)
+
+    response = await auth_client.delete(f"/questions/{question.id}")
+
+    assert response.status_code == 204
+    assert (await auth_client.get(f"/questions/{question.id}")).status_code == 404
+    assert (await auth_client.delete(f"/questions/{question.id}")).status_code == 404
+    listed = [q["id"] for q in (await auth_client.get("/questions")).json()]
+    assert listed == [str(kept.id)]
+
+
+async def test_merged_question_is_hidden(auth_client, db_session, api_bank):
+    stored = await api_bank.create_question("Define molarity.", MANUAL)
+    alias = await api_bank.create_question("What is molarity?", MANUAL)
+    alias.merged_into_id = stored.id
+    await db_session.flush()
+
+    assert (await auth_client.get(f"/questions/{alias.id}")).status_code == 404
+    assert [q["id"] for q in (await auth_client.get("/questions")).json()] == [str(stored.id)]
+
+
+async def test_list_is_newest_first_with_filters(auth_client, api_bank, api_agent_bank, api_action):
+    sn1 = await api_bank.create_question(
+        "Define SN1.", MANUAL, chapter="Haloalkanes", topics=["SN1", "kinetics"]
+    )
+    aldol = await api_bank.create_question(
+        "Define aldol condensation.", MANUAL, chapter="Aldehydes", topics=["aldol"]
+    )
+    bare = await api_bank.create_question("Define Kc.", MANUAL, chapter="Equilibrium")
+    await api_bank.save_answer(api_action, sn1.id, SHORT, "Two steps.", approve=True)
+    await api_agent_bank.add_draft_answer(aldol.id, AnswerStyle.detailed, "A draft.", SourceKind.ai)
+
+    async def ids(**params) -> list[str]:
+        response = await auth_client.get("/questions", params=params)
+        assert response.status_code == 200
+        return [q["id"] for q in response.json()]
+
+    assert await ids() == [str(bare.id), str(aldol.id), str(sn1.id)]
+    assert await ids(status="verified") == [str(sn1.id)]
+    assert await ids(status="unverified") == [str(aldol.id)]
+    assert await ids(chapter="Haloalkanes") == [str(sn1.id)]
+    assert await ids(topic="kinetics") == [str(sn1.id)]
+    assert await ids(style="detailed") == [str(aldol.id)]
+    assert await ids(style="detailed", status="verified") == []
+    bad = await auth_client.get("/questions", params={"status": "approved"})
+    assert bad.status_code == 422
+    assert bad.json()["error"]["code"] == "validation_error"
+
+
+async def test_another_teachers_question_is_404(auth_client, teacher_bank):
+    question = await teacher_bank.create_question("Define pH.", MANUAL)
+    assert (await auth_client.get(f"/questions/{question.id}")).status_code == 404
+    assert (await auth_client.get("/questions")).json() == []

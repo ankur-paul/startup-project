@@ -9,7 +9,9 @@ from typing import Annotated
 from fastapi import Depends, Request
 
 from app.auth.session import session_teacher_id
+from app.bank.actions import ISSUE_KEY, TeacherAction
 from app.bank.models import Teacher
+from app.bank.service import TeacherBank
 from app.db.session import DbSession
 from app.errors import AppError
 
@@ -27,3 +29,22 @@ CurrentTeacher = Annotated[Teacher, Depends(current_teacher)]
 
 
 # --- teacher actions (T05) ---
+
+
+async def teacher_action(teacher: CurrentTeacher) -> TeacherAction:
+    """Proof that the logged-in Teacher made this request (ADR 0001, PLAN.md §10).
+
+    The only production caller of `TeacherAction.issue`. Approve, revoke, unapprove and every
+    Answer write take their `TeacherAction` from here, never from the request body.
+    """
+    return TeacherAction.issue(teacher.id, key=ISSUE_KEY)
+
+
+CurrentAction = Annotated[TeacherAction, Depends(teacher_action)]
+
+
+async def teacher_bank(teacher: CurrentTeacher, session: DbSession) -> TeacherBank:
+    return TeacherBank(session, teacher.id)
+
+
+Bank = Annotated[TeacherBank, Depends(teacher_bank)]
