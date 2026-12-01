@@ -72,3 +72,14 @@ references. No conversation is stored; the draft goes through `AgentBank.add_dra
   auto-imports them (T07).
 - `app/bank/hooks.py` `on_question_saved(session, question_id)` is called on every Question create or edit (T04).
 - API request and response types live in `app/api/schemas.py`, SSE event types in `app/agent/events.py` (T02).
+
+## Pass 2: trial metrics, T25 (approved 2026-12-01)
+
+**A19. Metrics count days and weeks in `Asia/Kolkata`.** Timestamps stay UTC (A17); the metric views convert them
+before taking the date, so an evening session isn't split across two days. Weeks start on Monday.
+
+**A20. Cache writes cost 1.25 × the input price** (Anthropic's 5-minute cache write rate). There is no separate
+setting; `/admin/metrics` derives it from `PRICE_INPUT_PER_MTOK`.
+
+**A21. Reuse counts each Answer once per Paper per week.** Exporting the same Paper again that week (say, after a
+typo fix) doesn't add to the count; the Answer counts as Verified if any of those exports had it Verified.

@@ -74,6 +74,24 @@ and passes the action to `TeacherBank`. `teacher_action` is the only code that i
 docker compose exec api python -m app.cli seed-demo   # 12 chemistry Questions; safe to run again
 ```
 
+## Trial metrics
+
+The trial numbers from PLAN.md §14 are SQL views (migration `0002`), all returned by one request:
+
+```bash
+curl -H "X-Admin-Token: $ADMIN_TOKEN" localhost:8000/admin/metrics
+```
+
+| Key | View | One row per |
+|---|---|---|
+| `reuseWeekly` | `metrics_reuse_weekly` | week: exported Answers, how many were Verified and older than the Paper |
+| `paperBuildTime` | `metrics_paper_build_time` | exported Paper: minutes from creating it to its first export |
+| `editsBeforeApprove` | `metrics_edits_before_approve` | approved `ai`/`web` Answer: edit distance, first AI version → approved |
+| `activeDaysWeekly` | `metrics_active_days_weekly` | week: days with a chat message or an export |
+| `costDaily` | `metrics_cost_daily` | day: model calls, tokens and `costUsd` from the `PRICE_*` settings |
+
+Days and weeks are in IST, weeks start on Monday (A19). With `ADMIN_TOKEN` unset, the endpoint always returns 401.
+
 ## Where code goes
 
 | Path | What |
