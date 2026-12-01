@@ -18,6 +18,13 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project
 
+# Download the embedding model now, so the worker's first embed_question doesn't stall on it (A1).
+# Keep the default in step with EMBEDDING_MODEL in app/config.py.
+ARG EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
+ENV FASTEMBED_CACHE_PATH=/models/fastembed
+RUN python -c "import sys; from fastembed import TextEmbedding; TextEmbedding(sys.argv[1])" \
+    "$EMBEDDING_MODEL"
+
 COPY . .
 
 EXPOSE 8000
