@@ -1,5 +1,5 @@
 # T25 — Trial metrics
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** T03 · **Branch:** t25-metrics
 
 ## Goal
