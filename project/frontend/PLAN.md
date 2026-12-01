@@ -411,7 +411,11 @@ interface ImportStatus {
 // papers
 interface PaperItemInput { questionId: string; answerStyle: AnswerStyle; customStyleName?: string }
 // POST /papers { title, items?: PaperItemInput[] } → Paper; PUT /papers/:id { title, items: PaperItemInput[] } → Paper
-interface PaperListItem { id: string; title: string; questionCount: number; updatedAt: string }  // GET /papers
+interface PaperListItem {                                                               // GET /papers
+  id: string; title: string; questionCount: number;
+  verifiedCount: number; unverifiedCount: number; missingCount: number;  // "12 ✓ · 3 !"; unverified includes used_unreviewed
+  updatedAt: string;
+}
 interface PreviewResponse { questionPaperHtml: string; answerKeyHtml: string }                   // GET /papers/:id/preview
 ```
 
