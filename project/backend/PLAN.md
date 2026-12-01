@@ -4,6 +4,7 @@ The build plan for the backend. Read it with:
 
 - `../../GLOSSARY.md`: domain terms. Use them in code too (`Question`, `Answer`, `AnswerStyle`, `VerificationStatus`, `Paper`, …).
 - `../../docs/adr/`: the decisions behind this plan. **ADR 0001 (only the Teacher verifies) is the rule the backend exists to enforce.**
+- `ASSUMPTIONS.md`: defaults approved with each ticket pass (A1, A2, …). Tickets cite them.
 - `../frontend/PLAN.md` §8: the proposed API contract the frontend is building against. The backend owns the contract. If you change it, update that section.
 
 ## 1. What the backend does
@@ -24,7 +25,7 @@ The build plan for the backend. Read it with:
 | ORM and migrations | SQLAlchemy 2.0 + Alembic | |
 | AI | `anthropic` SDK, `client.beta.messages.tool_runner`, model `claude-opus-5-5` | Decided (Q18, ADR 0003) |
 | Web search | The `web_search_20260209` server tool | Runs on Anthropic's side and returns sources |
-| Embeddings | **Open decision** (see §13), behind an `Embedder` interface | Anthropic has no embeddings API |
+| Embeddings | Local `fastembed` model `BAAI/bge-small-en-v1.5` (ASSUMPTIONS.md A1), behind an `Embedder` interface | Anthropic has no embeddings API |
 | Word conversion | Pandoc (via `pypandoc`) + `python-docx` | Pandoc converts Markdown ↔ docx, including subscripts, images and maths. `python-docx` handles template styles |
 | Markdown parsing | `markdown-it-py` | For our `\ce{}` preprocessing |
 | Background jobs | A small job table in Postgres plus a worker process | Imports and tagging run in the background; no Redis needed |
@@ -314,7 +315,7 @@ M3 comes before M4 because the own-format reader reads what the exporter writes.
 
 | Decision | Options | Suggested |
 |---|---|---|
-| Embedding model | A hosted embeddings API, or a local open-source model run in the worker | Pick at M2. Keep the `Embedder` interface so you can switch later. Store the model name with each vector, so a switch means re-computing embeddings |
+| Embedding model | A hosted embeddings API, or a local open-source model run in the worker | **Decided: local** (ASSUMPTIONS.md A1). Keep the `Embedder` interface so you can switch later. The model name is stored with each vector, so a switch means re-computing embeddings |
 | Agent revising a **Verified** Answer ("fix step 2 of my answer") | (a) v1: the agent can't modify it; it explains and the Teacher uses Edit. (b) A "proposed version": an Unverified version shown next to the Verified one, which the Teacher accepts or discards | (a) for v1. (b) needs frontend changes, so add it after the trial if it comes up often |
 | Cheaper model for tagging and import extraction | Keep `claude-opus-5-5`, or use a cheaper model for these background tasks | Your call. Measure cost from `llm_call` after M4 first |
 | Effort level for chat | `medium` (the Opus 5.5 default) vs `high` | Decide using the eval in M5 |

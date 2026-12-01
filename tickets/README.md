@@ -34,7 +34,7 @@ merging. The newest copy of a ticket wins, except that DONE on the default branc
    exists, so only one agent wins; if it fails, run the board again and take the next ticket. Then work on that
    branch (or `git worktree add ../<repo>-tNN <branch>`), and set `**Status:** IN PROGRESS` in the first commit.
 3. **Read:** the ticket's Scope and Done when are the spec; ask the user before going beyond them. Decisions
-   shared by several tickets are in `project/backend/PLAN.md` (with `GLOSSARY.md`, `docs/adr/` and the API contract in `project/frontend/PLAN.md` §8). Shared types change only in a ticket whose Scope
+   shared by several tickets are in `project/backend/PLAN.md` and `project/backend/ASSUMPTIONS.md` (with `GLOSSARY.md`, `docs/adr/` and the API contract in `project/frontend/PLAN.md` §8). Shared types change only in a ticket whose Scope
    says so.
 4. **Finish:** first merge the default branch into your ticket branch, resolve any conflicts and rerun the tests:
    tickets run in parallel, so another one may have changed the same files since you branched. Then, in the commit

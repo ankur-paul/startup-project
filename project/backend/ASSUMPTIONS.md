@@ -1,0 +1,74 @@
+# Backend Assumptions
+
+Defaults chosen where `PLAN.md` left a detail open. Each one was approved with a ticket pass. Tickets cite them by
+number (`A7`). To change one, edit it here and in the tickets that cite it; never renumber.
+
+## Pass 1: backend tickets T01–T26 (approved 2026-12-01)
+
+**A1. Embeddings: local model.** `fastembed` with `BAAI/bge-small-en-v1.5` (384 dimensions), run in the worker.
+`question.embedding` is `vector(384)` and `question.embedding_model` (text) stores the model name, so switching
+models means re-embedding. No ANN index in v1: an exact scan is fast enough at trial size. Closes PLAN §13
+"Embedding model".
+
+**A2. The agent can't modify a Verified or Used Unreviewed Answer** (PLAN §13 option a). It explains, and the
+Teacher uses Edit.
+
+**A3. Model and effort.** `claude-opus-5-5` everywhere, including tagging and import extraction. Chat effort
+defaults to `medium` (`EFFORT` setting); T24 decides whether to move to `high`.
+
+**A4. Undo window for Approve: 5 minutes** (`UNDO_WINDOW_SECONDS=300`). `POST /answers/:id/unapprove` works only
+when the Answer's latest `verification_event` is an `approve` made within the window; otherwise `409` with code
+`undo_expired`.
+
+**A5. File storage on a disk volume.** `STORAGE_DIR` holds `uploads/`, `exports/` and `imports/`.
+`app/storage.py` gives `storage_path(area, name)` and `file_url(area, name)`; files are served at
+`GET /files/{area}/{name}`, behind the session.
+
+**A6. Hosting is decided inside T26**, which stops at `BLOCKED (needs human: pick host)`.
+
+**A7. Tooling and tests.** `uv`, `ruff`, Python 3.12, `pytest` + `pytest-asyncio`. Tests use the database
+`copilot_test` in the compose Postgres, migrated with Alembic once per test session; each test runs in a
+transaction that is rolled back.
+
+**A8. Async throughout.** SQLAlchemy 2.0 asyncio with `asyncpg`, `AsyncAnthropic`, `@beta_async_tool`. Blocking
+work (Pandoc, `python-docx`, `fastembed`) runs in `asyncio.to_thread`.
+
+**A9. No `POST /questions`.** The frontend has no "new Question" screen: Questions come from chat and Import. A dev
+CLI `seed-demo` fills a local bank for testing.
+
+**A10. Contract additions** (T02 writes them into `../frontend/PLAN.md` §8): `POST /auth/password`
+`{ currentPassword, newPassword }`, and the error format `{ "error": { "code", "message" } }`.
+
+**A11. `/admin/metrics`** is guarded by an `X-Admin-Token` header equal to the `ADMIN_TOKEN` setting, not by the
+Teacher's session.
+
+**A12. Conversation cap: 200 messages.** Past it, `POST /conversations/:id/messages` returns `409` with code
+`conversation_too_long` and the message "This chat is long. Start a new chat to keep going."
+
+**A13. Duplicates.** Identical normalised text: automatic merge. Otherwise, if the top fused search candidate has
+`pg_trgm` similarity ≥ `NEAR_DUP_TRIGRAM` (default 0.6) on `normalized_text`, create a `duplicate_candidate`.
+
+**A14. Import fixtures are generated.** No real Teacher files yet: `tests/fixtures/imports/make_fixtures.py`
+writes made-up "other format" `.docx` files. Real files replace them when they arrive.
+
+**A15. "Draft with AI" outside chat** is one model call with the chat system prompt and `search_bank` results as
+references. No conversation is stored; the draft goes through `AgentBank.add_draft_answer`.
+
+**A16. Jobs.** 3 attempts, backoff `10s × 2^attempt`. The worker polls every second with
+`SELECT … FOR UPDATE SKIP LOCKED`.
+
+**A17. IDs and JSON.** UUID v4 ids, `timestamptz` in UTC, camelCase JSON in the API (Pydantic `to_camel` alias).
+
+**A18. Shared seams, fixed up front so parallel tickets don't collide:**
+
+- `app/main.py` registers a router from every `app/api/<area>.py` (T01). Tickets fill in their own area file.
+- Every dependency is in `pyproject.toml` from T01, and every setting is in `app/config.py`.
+- All tables and indexes come from the single T02 migration. No other ticket adds a migration unless its Scope says
+  so.
+- `tests/conftest.py` auto-loads every `tests/fixtures/*.py` as a pytest plugin (T01).
+- `app/cli.py` has one section comment per area (`# --- auth ---`, `# --- dev ---`, `# --- llm ---`); commands go
+  under their own section.
+- Job handlers register with `@job_handler("kind")` in modules named `jobs.py` or `*_jobs.py`; the worker
+  auto-imports them (T07).
+- `app/bank/hooks.py` `on_question_saved(session, question_id)` is called on every Question create or edit (T04).
+- API request and response types live in `app/api/schemas.py`, SSE event types in `app/agent/events.py` (T02).
