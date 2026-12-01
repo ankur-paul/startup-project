@@ -1,5 +1,5 @@
 # T03 — Auth and settings
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** T02 · **Branch:** t03-auth-settings
 
 ## Goal
