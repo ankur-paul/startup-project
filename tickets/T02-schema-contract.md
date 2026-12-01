@@ -1,5 +1,5 @@
 # T02 — Contract: every table, API types and SSE event types
-**Status:** IN PROGRESS
+**Status:** DONE
 **Prereqs:** T01 · **Branch:** t02-schema-contract
 
 ## Goal
@@ -44,6 +44,35 @@ Paths under `project/backend/`.
 ## Details
 - Decisions: PLAN.md §4, ASSUMPTIONS.md A1, A10, A17, A18. Glossary names in code.
 - No business logic here: only shapes.
+- Done as built:
+  - §4 has **17 tables**, so `\dt` lists 18 rows with `alembic_version`, not 19 as the Check said.
+  - `teacher_id` is on the owner tables only: `question`, `answer`, `duplicate_candidate`, `conversation`,
+    `import_job`, `paper`, `upload`. Child rows reach the Teacher through their parent.
+  - Python enums live in each area's `models.py` (`app.bank.models.AnswerStyle`, …) and `schemas.py` reuses them.
+    A member named after a keyword has a trailing underscore (`SourceKind.import_ = "import"`).
+  - Postgres enums: `verification_status`, `answer_style`, `source_kind`, `question_origin`, `version_author`,
+    `verification_method`, `verification_actor`, `duplicate_origin`, `duplicate_state`, `question_link_kind`,
+    `message_role`, `import_format`, `import_state`, `import_result_state`, `job_state`.
+  - `verification_method` has T04's `VerificationEventKind` values (`ai_draft`, `save_and_approve`,
+    `save_unverified`, `import_checked`, `import_unchecked`, `approve`, `revoke`, `undo`, `export_unreviewed`,
+    `agent_revise`): PLAN §4's single `import` is split by the file's checkbox.
+  - Extra integrity constraints: unique `teacher.email`, `answer_version (answer_id, version)` and
+    `message (conversation_id, seq)`. Child tables (`answer_version`, `verification_event`, `message`,
+    `paper_item`, `paper_export`, `import_result`) cascade on delete of their parent.
+  - `llm_call` has `cache_creation_input_tokens` too (T06 logs it). `conversation.title` is nullable until the
+    first message.
+  - The migration creates the enum types once up front (several columns share them) and adds
+    `answer.current_version_id`'s FK after `answer_version` exists. Downgrade drops the tables and types and
+    leaves the extensions. `alembic check` reports no drift between models and migration.
+  - `app/db/types.py`: `pg_enum(enum, name)` and `updated_at_column()` for later models.
+  - The downgrade/upgrade test runs on a scratch database it creates and drops, so it never drops tables under
+    the shared `copilot_test` connections. `tests/fixtures/db.py` gained `alembic_config(url)` for it.
+  - Frontend §8 also got every request/response body, `PaperItem.customStyleName`, the `paper_created` summary
+    shape, the error codes, and "optional fields come back as `null`".
+  - The error format has no room for a list, so T13's 409 `unverified_items` carries only code and message; the
+    UI gets the list from `GET /papers/:id/export-check`.
+  - `POST /imports` returns `{ imports: ImportStatus[] }` (the job ids are inside). `GET /admin/metrics`'s shape
+    is left to T25.
 
 ## Tests
 - `tests/test_schema.py`: after `upgrade head`, every table in §4 exists; inserting two Answers with the same
@@ -57,8 +86,8 @@ Paths under `project/backend/`.
 `pytest tests/test_schema.py tests/test_api_schemas.py -q` is green.
 
 ## Done when
-- [ ] All §4 tables, enums and indexes are created by `0001_initial`
-- [ ] `app/api/schemas.py` covers every §8 type and request/response body
-- [ ] `app/agent/events.py` covers every §8 SSE event
-- [ ] Frontend §8 lists `POST /auth/password`, the error format and `/files/...`
-- [ ] Committed: `T02: schema and API contract`
+- [x] All §4 tables, enums and indexes are created by `0001_initial`
+- [x] `app/api/schemas.py` covers every §8 type and request/response body
+- [x] `app/agent/events.py` covers every §8 SSE event
+- [x] Frontend §8 lists `POST /auth/password`, the error format and `/files/...`
+- [x] Committed: `T02: schema and API contract`

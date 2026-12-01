@@ -23,11 +23,16 @@ from app.main import create_app
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
-def _upgrade_head(url: str) -> None:
+def alembic_config(url: str) -> Config:
+    """Alembic config pointed at `url`, without touching the test run's logging."""
     config = Config(str(BACKEND_DIR / "alembic.ini"))
     config.set_main_option("sqlalchemy.url", url)
     config.attributes["configure_logger"] = False
-    command.upgrade(config, "head")
+    return config
+
+
+def _upgrade_head(url: str) -> None:
+    command.upgrade(alembic_config(url), "head")
 
 
 @pytest.fixture(scope="session")

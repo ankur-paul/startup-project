@@ -263,7 +263,17 @@ These aren't optional. Check each one before calling the frontend done.
 
 ## 8. API contract (proposed)
 
-The backend is being built separately and owns the final contract. The shapes below are a **starting proposal**. Build against them with MSW mocks, and sort out any differences with the backend developer before connecting the two. Every endpoint needs the login session.
+The backend is being built separately and owns the final contract. The shapes below are a **starting proposal**. Build against them with MSW mocks, and sort out any differences with the backend developer before connecting the two. Every endpoint needs the login session except `POST /auth/login`.
+
+The backend's copy of these types is `backend/app/api/schemas.py` (and `backend/app/agent/events.py` for the stream). JSON keys are camelCase, ids are UUID strings, times are ISO 8601 in UTC. An optional field (`?` below) comes back as `null` when it has no value.
+
+**Errors.** Every error, on every endpoint, has the same body, with an HTTP status to match:
+
+```ts
+interface ApiError { error: { code: string; message: string } }  // message: plain words to show the Teacher
+```
+
+Codes the UI may act on: `not_logged_in` (401: go to Login), `bad_login`, `bad_password`, `bad_origin`, `validation_error` (422), `not_found`, `undo_expired`, `bad_transition`, `answer_exists`, `unverified_items`, `duplicate_item`, `conversation_too_long`, `bad_image_type`, `too_large`, `unreadable_file`, `internal_error` (500). Anything else: show `message`.
 
 ### Core types
 
@@ -299,7 +309,12 @@ interface Question {
   createdAt: string;
 }
 
-interface PaperItem { questionId: string; answerStyle: AnswerStyle; answerId?: string }
+interface PaperItem {
+  questionId: string;
+  answerStyle: AnswerStyle;
+  customStyleName?: string;      // only when answerStyle === "custom"
+  answerId?: string;             // the current Answer in that style, if any
+}
 interface Paper { id: string; title: string; items: PaperItem[]; updatedAt: string }
 ```
 
@@ -308,11 +323,12 @@ interface Paper { id: string; title: string; items: PaperItem[]; updatedAt: stri
 | Method and path | Purpose |
 |---|---|
 | `POST /auth/login`, `POST /auth/logout`, `GET /me` | Session |
+| `POST /auth/password` | `{ currentPassword, newPassword }`: change password (400 `bad_password` when the current one is wrong) |
 | `GET /conversations`, `POST /conversations`, `GET /conversations/:id` | Chat history |
 | `POST /conversations/:id/messages` | Send a message; the response is an **SSE stream** (events below) |
 | `GET /questions?q=&status=&chapter=&topic=&style=` | Bank search and filters |
 | `GET /questions/:id`, `DELETE /questions/:id`, `PATCH /questions/:id` (tags) | Question detail |
-| `POST /questions/:id/answers` | `{ style, body }` written by the Teacher, or `{ style, draft: true }` for an AI draft |
+| `POST /questions/:id/answers` | `{ style, customStyleName?, body, approve? }` written by the Teacher, or `{ style, customStyleName?, draft: true }` for an AI draft |
 | `PUT /answers/:id` | `{ body, approve: boolean }`: Save & Approve vs Save as Unverified |
 | `POST /answers/:id/approve`, `POST /answers/:id/revoke` | Explicit Teacher actions only |
 | `POST /answers/:id/unapprove` | The Undo after Approve |
@@ -326,7 +342,8 @@ interface Paper { id: string; title: string; items: PaperItem[]; updatedAt: stri
 | `POST /papers/:id/export` | `{ acceptUnverified: boolean }`, returns `{ questionPaperUrl, answerKeyUrl }` |
 | `GET /papers/:id/preview` | Formatted HTML of both documents for the Preview modal |
 | `GET /settings`, `PUT /settings` | `{ preferredSites: string[] }` |
-| `POST /uploads/images` | Image attachments for the editor; returns a URL to put in the Markdown |
+| `POST /uploads/images` | Image attachments for the editor; returns `{ url }` to put in the Markdown |
+| `GET /files/{area}/{name}` | Downloads: uploaded images (`uploads`) and exported Word files (`exports`). Every URL the API returns for a file points here |
 
 ### Chat stream events
 
@@ -340,6 +357,63 @@ interface Paper { id: string; title: string; items: PaperItem[]; updatedAt: stri
 | `paper_created` | `{ paper: Paper, summary }` | Show the PaperSummaryCard |
 | `approval_requested` | `{ answerId }` | The Teacher asked in chat to approve an Answer: scroll to its AnswerCard and highlight the Approve button. Never approve automatically |
 | `done` / `error` | `{}` / `{ message }` | End the stream / show the error in the chat |
+
+`summary` in `paper_created` is `{ questions, verified, unverified, missing }` (counts).
+
+### Request and response bodies
+
+The table above names the endpoints; these are their bodies where the table doesn't spell them out. Every Answer write (`POST /questions/:id/answers`, `PUT /answers/:id`, approve, revoke, unapprove) returns the updated `Answer`.
+
+```ts
+// auth and settings
+interface LoginRequest { email: string; password: string }
+interface Me { id: string; email: string; name: string }
+interface Settings { preferredSites: string[] }
+
+// chat
+interface ConversationSummary { id: string; title?: string; createdAt: string }  // GET /conversations, POST /conversations
+interface Conversation extends ConversationSummary {                             // GET /conversations/:id
+  messages: { id: string; role: "user" | "assistant"; text: string; createdAt: string }[];
+}
+interface SendMessageRequest { text: string }
+
+// questions and answers
+// GET /questions → Question[]; GET /questions/:id → Question
+interface UpdateQuestionTagsRequest { chapter?: string; topics?: string[] }  // PATCH: fields left out stay as they are
+interface AnswerVersion {                                                     // GET /answers/:id/versions → AnswerVersion[]
+  id: string; version: number; body: string; author: "teacher" | "ai" | "import";
+  webSources: WebSource[]; status: VerificationStatus; createdAt: string;
+}
+
+// match decisions and review
+// POST /match-decisions (Review's possible duplicates) → { question: Question }
+interface ReviewResponse {
+  answersToCheck: { question: Question; answer: Answer }[];
+  possibleDuplicates: { id: string; newQuestion: Question; candidate: Question }[];
+  importResults: ImportResult[];
+}
+interface ImportResult {
+  id: string; importId: string; filename: string;
+  questionMd: string; answerMd?: string; styleGuess: AnswerStyle; createdAt: string;
+}
+// POST /import-results/:id/accept: { questionMd?, answerMd? } (edited text) → { question: Question }
+
+// imports
+// POST /imports → { imports: ImportStatus[] }; GET /imports/:id → ImportStatus
+interface ImportStatus {
+  id: string; filename: string; ownCheckedWork: boolean;
+  state: "queued" | "running" | "done" | "failed";
+  format?: "own" | "other";
+  summary?: { questionsAdded: number; possibleDuplicates: number; needsReview: number; unreadable: number };
+  error?: string;                // why the file couldn't be read, in plain words
+}
+
+// papers
+interface PaperItemInput { questionId: string; answerStyle: AnswerStyle; customStyleName?: string }
+// POST /papers { title, items?: PaperItemInput[] } → Paper; PUT /papers/:id { title, items: PaperItemInput[] } → Paper
+interface PaperListItem { id: string; title: string; questionCount: number; updatedAt: string }  // GET /papers
+interface PreviewResponse { questionPaperHtml: string; answerKeyHtml: string }                   // GET /papers/:id/preview
+```
 
 ## 9. Loading, empty and error states
 

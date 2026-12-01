@@ -59,5 +59,8 @@ docker compose exec api python -m app.cli --help
 | `app/errors.py` | `AppError(status, code, message)`; every error returns `{"error": {"code", "message"}}` |
 | `app/storage.py` | `storage_path(area, name)` and `file_url(area, name)` for files on the storage volume |
 | `app/db/base.py` | `Base`: every table gets a UUID `id` and `created_at` |
+| `app/<area>/models.py` | Tables, all created by migration `0001_initial`. Enums live next to their tables |
+| `app/api/schemas.py` | API request and response types (camelCase JSON), mirrored in `../frontend/PLAN.md` §8 |
+| `app/agent/events.py` | Chat SSE event types; `event.to_sse()` gives what `sse-starlette` sends |
 | `app/worker.py` | The background worker |
 | `app/cli.py` | Commands, one section per area |
