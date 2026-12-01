@@ -2,9 +2,9 @@
 
 - `TeacherBank`: everything. Every write takes a `TeacherAction`, which only the authenticated HTTP
   dependency can issue.
-- `AgentBank`: what the chat agent may do. It reads, saves Questions and adds or revises Unverified
-  drafts. It has no method that can make an Answer Verified, and the agent's tools only ever get an
-  `AgentBank`.
+- `AgentBank`: what the chat agent may do. It reads, saves Questions, adds or revises Unverified
+  drafts and builds Papers. It has no method that can make an Answer Verified, and the agent's
+  tools only ever get an `AgentBank`.
 
 Both classes are thin: the writes are the module functions below, and every status change goes
 through `verification.apply`, which needs a `TeacherAction` for any event the Teacher makes.
@@ -34,6 +34,8 @@ from app.bank.normalize import normalize
 from app.bank.search import QuestionFilters
 from app.bank.verification import VerificationEventKind as Kind
 from app.errors import AppError
+from app.papers.models import Paper
+from app.papers.service import ItemIn, PaperService
 
 
 class _Unset:
@@ -302,6 +304,17 @@ class AgentBank:
         return await _add_version(
             self.session, answer, body_md, VersionAuthor.ai, web_sources, Kind.agent_revise, None
         )
+
+    async def build_paper(self, title: str, items: Iterable[ItemIn]) -> Paper:
+        """A new Paper with `items` in order. An item names a Question and a style, never an
+        Answer, so building one changes no Answer: an Unverified Answer becomes Used Unreviewed only
+        when the Teacher exports the Paper.
+
+        In a savepoint: a refused item (repeated, or not in the bank) must not leave an empty Paper
+        behind, since the chat turn commits after the tool returns the error.
+        """
+        async with self.session.begin_nested():
+            return await PaperService(self.session, self.teacher_id).create(title, items)
 
 
 # --- writes shared by both interfaces ---
