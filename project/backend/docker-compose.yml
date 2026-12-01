@@ -1,0 +1,50 @@
+# Local dev: Postgres (pgvector + pg_trgm), the API and the worker.
+# Values like ANTHROPIC_API_KEY come from a .env file next to this one (see .env.example).
+x-app: &app
+  build: .
+  volumes:
+    - .:/app:z
+    - storage:/data/storage
+  environment:
+    DATABASE_URL: postgresql+asyncpg://copilot:copilot@db:5432/copilot
+    TEST_DATABASE_URL: postgresql+asyncpg://copilot:copilot@db:5432/copilot_test
+    STORAGE_DIR: /data/storage
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    SESSION_SECRET: ${SESSION_SECRET:-dev-only-secret-change-me}
+    ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+    COOKIE_SECURE: "false"
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: docker.io/pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: copilot
+      POSTGRES_PASSWORD: copilot
+      POSTGRES_DB: copilot
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/db-init:/docker-entrypoint-initdb.d:ro,z
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U copilot -d copilot"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    <<: *app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    ports:
+      - "8000:8000"
+
+  worker:
+    <<: *app
+    command: python -m app.worker
+
+volumes:
+  pgdata:
+  storage:

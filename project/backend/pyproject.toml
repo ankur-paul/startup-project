@@ -1,0 +1,52 @@
+[project]
+name = "copilot-backend"
+version = "0.1.0"
+description = "Chemistry Teaching Copilot: backend API and worker"
+requires-python = ">=3.12,<3.13"
+# Every dependency the plan needs is listed here up front, so later tickets don't edit this file
+# (ASSUMPTIONS.md A18).
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "sqlalchemy[asyncio]>=2",
+    "asyncpg",
+    "alembic",
+    "pgvector",
+    "pydantic-settings",
+    "argon2-cffi",
+    "itsdangerous",
+    "anthropic",
+    "fastembed",
+    "pypandoc",
+    "python-docx",
+    "markdown-it-py",
+    "python-multipart",
+    "sse-starlette",
+    "typer",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "httpx",
+    "ruff",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["app/db/migrations/versions", "*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC"]
