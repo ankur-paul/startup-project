@@ -1,5 +1,5 @@
 # T13 — Word template, export and preview
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** T08, T11 · **Branch:** t13-word-export
 
 ## Goal
