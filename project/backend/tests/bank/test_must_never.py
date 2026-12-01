@@ -25,6 +25,7 @@ from app.bank.models import (
 from app.bank.service import AgentBank, TeacherBank
 from app.bank.verification import VerificationEventKind as Kind
 from app.errors import AppError
+from app.papers.service import ItemIn
 
 V = VerificationStatus.verified
 
@@ -76,12 +77,18 @@ async def test_no_agent_bank_method_moves_an_answer_to_verified(
         with pytest.raises(AppError):
             await agent_bank.revise_draft_answer(verified.id, "Backside attack, approved.")
 
+    async def build_paper() -> None:
+        # A Paper using both the Verified Answer's style and the draft's: neither changes status.
+        await agent_bank.build_paper("SN2 test", [ItemIn(question.id, AnswerStyle.short)])
+        await agent_bank.build_paper("SN2 drafts", [ItemIn(question.id, AnswerStyle.detailed)])
+
     cases: dict[str, Callable[[], Awaitable[None]]] = {
         "save_question": save_question,
         "get_question": get_question,
         "search": search,
         "add_draft_answer": add_draft_answer,
         "revise_draft_answer": revise_draft_answer,
+        "build_paper": build_paper,
     }
     assert set(cases) == _public_methods(AgentBank), "add a case for the new AgentBank method"
 
