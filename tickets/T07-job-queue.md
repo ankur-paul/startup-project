@@ -1,5 +1,5 @@
 # T07 — Job queue and worker
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** T02 · **Branch:** t07-job-queue
 
 ## Goal
