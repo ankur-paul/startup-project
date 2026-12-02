@@ -411,7 +411,11 @@ function AssistantMessage({
         <Logo className="[&>span]:hidden" />
       </div>
       <div className="min-w-0 flex-1 space-y-3">
-        {item.text && <p className="pt-0.5 text-[15px] leading-relaxed">{item.text}</p>}
+        {item.text && (
+          <ChemText compact className="pt-0.5 font-sans text-[15px] leading-relaxed">
+            {item.text}
+          </ChemText>
+        )}
         {item.blocks.map((b, i) =>
           b.type === 'answer' ? (
             <AnswerCard
