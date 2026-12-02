@@ -47,6 +47,19 @@ Two kinds of test are left out of the default run: `pytest -m slow` loads the re
 
 Lint and format: `uv run ruff check . && uv run ruff format .`
 
+## Agent eval
+
+```bash
+docker compose exec api python -m evals.run --effort medium   # or --effort high; --only <case id>
+docker compose exec api python -m evals.run --fake             # free dry run: scripted model
+```
+
+Runs the 27 chat cases in `evals/cases.yaml` through the real API and model, each in a fresh bank (a new Teacher with
+the `seed-demo` Questions, inside a rolled-back transaction on `copilot_test`). It prints pass/fail per case and the
+token cost, and saves `evals/results/<date>-<effort>.json`. It needs `ANTHROPIC_API_KEY` and costs money, so run it
+when you change the system prompt, the tools, the effort or the model. `--fake` results don't measure the agent and
+aren't committed.
+
 ## Command line
 
 ```bash

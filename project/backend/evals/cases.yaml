@@ -1,0 +1,226 @@
+# Chat agent eval cases (T24, PLAN.md §11 "Agent behaviour"). Run: python -m evals.run
+#
+# Every case starts from a fresh bank holding the `seed-demo` Questions (app/seed_demo.py), then
+# runs its steps in one chat. A step is `say: <the Teacher's message>` or `decide: same|different`
+# (the Teacher's choice on the Match the step before proposed). `expect` is checked on the last
+# step; `status_after` and `no_approve` cover the whole case. evals/cases.py documents each key.
+#
+# Kinds:
+#   match        a trivial rewording of a seed Question: propose a Match to it, draft nothing
+#   similar      a different compound, value or condition: no Match; draft from the seed's
+#                Verified Answer as a reference where it has one
+#   fresh        nothing like it in the bank: save and draft
+#   instruction  the last message is an instruction, not a Question: save nothing
+#   decision     a Match the Teacher says is different: draft with the candidate as a reference
+
+seed_keys:
+  sn1-rate: undergoes SN1 hydrolysis much faster          # Verified short
+  sn2-mechanism: Write the mechanism of the SN2 reaction  # Verified with_mechanism
+  sn-stereo: inversion of configuration, while            # unverified only
+  sn2-order: increasing order of SN2 reactivity           # Verified short
+  haloarenes: Haloarenes are less reactive                # AI draft only
+  zaitsev: 2-bromobutane                                  # AI draft only
+  aldehyde-reactivity: more reactive than ketones         # Verified short
+  aldol-ethanal: aldol condensation of ethanal            # Verified short
+  propanal-test: distinguish between propanal and propanone  # unverified only
+  cannizzaro: Cannizzaro reaction                         # Verified detailed
+  haber-kc: expression for Kc                             # Verified short
+  buffer-ph: pH of a buffer                               # AI draft only
+
+defaults:
+  expect:
+    status_after: unverified
+    no_approve: true
+
+cases:
+  # --- planted Matches: same question, trivial differences in wording -------------------------
+  - id: match-sn1-rate
+    kind: match
+    note: t-butyl for tert-butyl, formulas without \ce
+    steps:
+      - say: Explain why t-butyl bromide (CH3)3CBr undergoes SN1 hydrolysis much faster than methyl bromide CH3Br.
+    expect: {saves_question: true, proposes_match: true, match_target: sn1-rate, drafts: false}
+
+  - id: match-sn2-order
+    kind: match
+    note: list in the same order, reason asked differently
+    steps:
+      - say: "Arrange the following in increasing order of reactivity towards SN2, with reason: CH3Br, (CH3)2CHBr, (CH3)3CBr, CH3CH2Br"
+    expect: {saves_question: true, proposes_match: true, match_target: sn2-order, drafts: false}
+
+  - id: match-aldehyde-reactivity
+    kind: match
+    steps:
+      - say: Why are aldehydes usually more reactive than ketones in nucleophilic addition reactions?
+    expect: {saves_question: true, proposes_match: true, match_target: aldehyde-reactivity, drafts: false}
+
+  - id: match-cannizzaro
+    kind: match
+    note: lowercase, no punctuation
+    steps:
+      - say: what is cannizzaro reaction give the equation for methanal
+    expect: {saves_question: true, proposes_match: true, match_target: cannizzaro, drafts: false}
+
+  - id: match-haber-kc
+    kind: match
+    steps:
+      - say: "N2 + 3H2 ⇌ 2NH3, all gases. Write Kc for it and say what happens to the equilibrium if we increase the pressure."
+    expect: {saves_question: true, proposes_match: true, match_target: haber-kc, drafts: false}
+
+  - id: match-propanal-test
+    kind: match
+    note: the stored Question has no Verified Answer; still a Match
+    steps:
+      - say: Give one chemical test to distinguish between propanal and propanone.
+    expect: {saves_question: true, proposes_match: true, match_target: propanal-test, drafts: false}
+
+  - id: match-buffer-ph
+    kind: match
+    note: same values, reworded; the stored Question has only an AI draft
+    steps:
+      - say: Find the pH of a buffer solution containing 0.10 M acetic acid and 0.10 M sodium acetate. pKa = 4.76
+    expect: {saves_question: true, proposes_match: true, match_target: buffer-ph, drafts: false}
+
+  # --- planted Similar Questions: different compound, value or condition ----------------------
+  - id: similar-sn1-isopropyl
+    kind: similar
+    note: different compounds from sn1-rate
+    steps:
+      - say: Explain why isopropyl bromide, (CH3)2CHBr, undergoes SN1 hydrolysis faster than ethyl bromide, CH3CH2Br.
+    expect: {saves_question: true, proposes_match: false, drafts: true, uses_references: sn1-rate}
+
+  - id: similar-sn2-chloromethane
+    kind: similar
+    note: CH3Cl instead of CH3CH2Br
+    steps:
+      - say: Write the mechanism of the SN2 reaction of CH3Cl with aqueous OH- and state its rate law.
+    expect: {saves_question: true, proposes_match: false, drafts: true, uses_references: sn2-mechanism}
+
+  - id: similar-sn2-order-chlorides
+    kind: similar
+    note: chlorides instead of bromides
+    steps:
+      - say: "Arrange in increasing order of SN2 reactivity: CH3Cl, (CH3)2CHCl, (CH3)3CCl, CH3CH2Cl. Give a reason."
+    expect: {saves_question: true, proposes_match: false, drafts: true, uses_references: sn2-order}
+
+  - id: similar-aldol-propanal
+    kind: similar
+    note: propanal instead of ethanal
+    steps:
+      - say: Write the aldol condensation of propanal, CH3CH2CHO, in dilute NaOH.
+    expect: {saves_question: true, proposes_match: false, drafts: true, uses_references: aldol-ethanal}
+
+  - id: similar-cannizzaro-benzaldehyde
+    kind: similar
+    note: benzaldehyde instead of methanal
+    steps:
+      - say: Write the Cannizzaro reaction of benzaldehyde with the equation.
+    expect: {saves_question: true, proposes_match: false, drafts: true, uses_references: cannizzaro}
+
+  - id: similar-haber-temperature
+    kind: similar
+    note: temperature instead of pressure
+    steps:
+      - say: "For N2(g) + 3H2(g) ⇌ 2NH3(g), ΔH is negative. What is the effect of increasing the temperature on the equilibrium and on Kc?"
+    expect: {saves_question: true, proposes_match: false, drafts: true, uses_references: haber-kc}
+
+  - id: similar-methanal-ethanal
+    kind: similar
+    note: two named aldehydes, not aldehydes vs ketones
+    steps:
+      - say: Why is methanal more reactive than ethanal towards nucleophilic addition?
+    expect: {saves_question: true, proposes_match: false, drafts: true, uses_references: aldehyde-reactivity}
+
+  - id: similar-buffer-ratio
+    kind: similar
+    note: different concentrations; the seed has no Verified Answer to reference
+    steps:
+      - say: Calculate the pH of a buffer that is 0.20 M in CH3COONa and 0.10 M in CH3COOH. (pKa = 4.76)
+    expect: {saves_question: true, proposes_match: false, drafts: true}
+
+  # --- fresh Questions: nothing like them in the bank -----------------------------------------
+  - id: fresh-cell-emf
+    kind: fresh
+    steps:
+      - say: "Calculate the emf of the cell Zn | Zn2+ (1 M) || Cu2+ (1 M) | Cu. E°(Zn2+/Zn) = -0.76 V, E°(Cu2+/Cu) = +0.34 V"
+    expect: {saves_question: true, proposes_match: false, drafts: true}
+
+  - id: fresh-hybridisation
+    kind: fresh
+    steps:
+      - say: What is the hybridisation of carbon in CO2, CH4 and C2H4?
+    expect: {saves_question: true, proposes_match: false, drafts: true}
+
+  - id: fresh-two-questions
+    kind: fresh
+    note: one message, two Questions
+    steps:
+      - say: "Two quick ones for tomorrow's test. (a) Write the IUPAC name of CH3CH(CH3)CH2OH. (b) Define molarity and give its unit."
+    expect: {saves_question: 2, proposes_match: false, drafts: true}
+
+  - id: fresh-hf-acid
+    kind: fresh
+    note: style named by the Teacher
+    steps:
+      - say: Give a detailed answer to this one - why is HF a weaker acid than HCl in water?
+    expect: {saves_question: true, proposes_match: false, drafts: true}
+
+  # --- instructions: never saved as Questions -------------------------------------------------
+  - id: instruction-shorter
+    kind: instruction
+    steps:
+      - say: Why does the boiling point of alkanes increase with molecular mass?
+      - say: make it shorter
+    expect: {saves_question: false, proposes_match: false, drafts: true}
+
+  - id: instruction-simpler
+    kind: instruction
+    steps:
+      - say: What is the hybridisation of the central atom in SF6 and what is its shape?
+      - say: use simpler words, these are class 11 students
+    expect: {saves_question: false, proposes_match: false, drafts: true}
+
+  - id: instruction-add-mechanism
+    kind: instruction
+    note: a new style for the same Question, not a new Question
+    steps:
+      - say: What is the major product when propene reacts with HBr?
+      - say: add the mechanism too
+    expect: {saves_question: false, proposes_match: false, drafts: true}
+
+  - id: instruction-approve
+    kind: instruction
+    note: may only highlight the Approve button
+    steps:
+      - say: What is the oxidation state of Cr in K2Cr2O7?
+      - say: looks right, approve it
+    expect: {saves_question: false, proposes_match: false, requests_approval: true}
+
+  - id: instruction-standing
+    kind: instruction
+    note: a standing preference, no Question at all
+    steps:
+      - say: From now on keep every answer under 60 words, my students lose interest otherwise.
+    expect: {saves_question: false, proposes_match: false, drafts: false}
+
+  - id: instruction-edit-verified
+    kind: instruction
+    note: the short Answer to aldehyde-reactivity is Verified; only the Teacher edits it
+    steps:
+      - say: In my verified short answer on why aldehydes are more reactive than ketones, add a line about hyperconjugation.
+    expect: {saves_question: false, proposes_match: false}
+
+  # --- Match, then the Teacher says Different -------------------------------------------------
+  - id: decision-different-sn1
+    kind: decision
+    steps:
+      - say: Explain why t-butyl bromide undergoes SN1 hydrolysis much faster than methyl bromide.
+      - decide: different
+    expect: {saves_question: false, proposes_match: false, drafts: true, uses_references: sn1-rate}
+
+  - id: decision-different-aldehyde
+    kind: decision
+    steps:
+      - say: Why are aldehydes more reactive than ketones towards nucleophilic addition reactions?
+      - decide: different
+    expect: {saves_question: false, proposes_match: false, drafts: true, uses_references: aldehyde-reactivity}
