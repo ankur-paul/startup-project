@@ -16,11 +16,11 @@ export const STYLE_LABELS: Record<AnswerStyle, string> = {
 
 export const BUILT_IN_STYLES: AnswerStyle[] = ['short', 'detailed', 'step_by_step', 'with_mechanism']
 
-export function styleLabel(style: AnswerStyle, customName?: string) {
+export function styleLabel(style: AnswerStyle, customName?: string | null) {
   return style === 'custom' ? customName || 'Custom' : STYLE_LABELS[style]
 }
 
-export function styleKey(style: AnswerStyle, customName?: string) {
+export function styleKey(style: AnswerStyle, customName?: string | null) {
   return style === 'custom' ? `custom:${customName ?? ''}` : style
 }
 
@@ -38,7 +38,7 @@ export function bestStatus(q: Pick<Question, 'answers'>): DisplayStatus {
   return best
 }
 
-export function findAnswer(q: Question | undefined, style: AnswerStyle, customName?: string): Answer | undefined {
+export function findAnswer(q: Question | undefined, style: AnswerStyle, customName?: string | null): Answer | undefined {
   return q?.answers.find((a) => a.style === style && (style !== 'custom' || a.customStyleName === customName))
 }
 

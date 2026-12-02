@@ -14,6 +14,16 @@ import { ImportDialog } from './Import'
 
 const FILTER_KEYS = ['status', 'chapter', 'topic', 'style'] as const
 
+/** The search and filters in the Bank's URL, for the Question page's Back link. */
+function bankSearch(params: URLSearchParams) {
+  const kept = new URLSearchParams()
+  for (const k of ['q', ...FILTER_KEYS]) {
+    const v = params.get(k)
+    if (v) kept.set(k, v)
+  }
+  return kept.toString()
+}
+
 export function BankPage() {
   const [params, setParams] = useSearchParams()
   const [text, setText] = useState(params.get('q') ?? '')
@@ -142,7 +152,7 @@ export function BankPage() {
             </p>
             <div className={cn('divide-y divide-line', questions.isFetching && 'opacity-70 transition-opacity')}>
               {questions.data.map((q) => (
-                <QuestionRow key={q.id} question={q} to={`/bank/questions/${q.id}`} />
+                <QuestionRow key={q.id} question={q} to={`/bank/questions/${q.id}`} state={{ bankSearch: bankSearch(params) }} />
               ))}
             </div>
           </>
