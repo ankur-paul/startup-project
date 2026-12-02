@@ -42,8 +42,11 @@ pythonpath = ["."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
-addopts = "-m 'not slow'"
-markers = ["slow: loads a real model; run with `pytest -m slow`"]
+addopts = "-m 'not slow and not eval'"
+markers = [
+    "slow: loads a real model; run with `pytest -m slow`",
+    "eval: calls the real Anthropic API and costs money; run with `pytest -m eval`",
+]
 
 [tool.ruff]
 line-length = 100

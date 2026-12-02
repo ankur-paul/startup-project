@@ -4,20 +4,26 @@ Routes carry their full path; main.py includes this router with no prefix.
 
 `POST /imports` only stores the files and queues one `import_file` job each; the worker reads them
 (`app/imports/pipeline.py`) and the frontend polls `GET /imports/{id}` for the state and summary.
+
+A file in another format gives `import_result`s, which wait in Review. `accept` adds one to the
+bank as the file's Import would have (T16); `discard` drops it.
 """
 
 import uuid
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, UploadFile
+from fastapi import APIRouter, File, Form, Response, UploadFile
 
-from app.api import schemas
-from app.auth.deps import CurrentTeacher
+from app.api import schemas, serializers
+from app.auth.deps import Bank, CurrentAction, CurrentTeacher
+from app.bank.dedupe import dedupe_question
+from app.bank.models import DuplicateOrigin, QuestionOrigin
+from app.bank.service import TeacherBank
 from app.db.session import DbSession
 from app.errors import AppError
 from app.imports.jobs import KIND
-from app.imports.models import ImportJob
+from app.imports.models import ImportJob, ImportResult, ImportResultState
 from app.imports.pipeline import AREA, stored_name
 from app.imports.safety import MB, check_size
 from app.jobs.queue import enqueue
@@ -76,6 +82,73 @@ async def get_import(
     if job is None or job.teacher_id != teacher.id:
         raise AppError(404, "not_found", "Import not found.")
     return _status(job)
+
+
+@router.post(
+    "/import-results/{result_id}/accept", response_model=schemas.AcceptImportResultResponse
+)
+async def accept_import_result(
+    result_id: uuid.UUID,
+    bank: Bank,
+    action: CurrentAction,
+    body: schemas.AcceptImportResultRequest | None = None,
+) -> schemas.AcceptImportResultResponse:
+    """Adds the Question, and its Answer if it has one, with the file's status: Verified when the
+    Teacher marked the file as their own checked work, else Unverified (PLAN.md §8, A23). Then
+    dedupes it as an Import does: an exact duplicate merges and the stored Question comes back; a
+    near duplicate waits in Review.
+
+    `questionMd` and `answerMd` in the body replace the extracted text; `answerMd: null` or `""`
+    adds the Question alone. 404 `not_found` unless the result is the Teacher's and pending.
+    """
+    result, job = await _pending_result(bank, result_id)
+    body = body or schemas.AcceptImportResultRequest()
+    question_md = (body.question_md or result.question_md).strip()
+    if not question_md:
+        raise AppError(422, "validation_error", "The Question can't be empty.")
+    answer_md = body.answer_md if "answer_md" in body.model_fields_set else result.answer_md
+    answer_md = answer_md.strip() if answer_md else None
+
+    question = await bank.create_question(question_md, QuestionOrigin.import_)
+    if answer_md:
+        checked = action if job.own_checked_work else None
+        await bank.import_answer(checked, question.id, result.style_guess, answer_md)
+    result.state = ImportResultState.accepted
+    outcome = await dedupe_question(
+        bank.session, bank.teacher_id, question.id, DuplicateOrigin.import_
+    )
+    if outcome == "merged":
+        assert question.merged_into_id is not None
+        question = await bank.get_question(question.merged_into_id)
+    await bank.session.commit()
+    return schemas.AcceptImportResultResponse(
+        question=await serializers.question_out(bank.session, question)
+    )
+
+
+@router.post("/import-results/{result_id}/discard", status_code=204)
+async def discard_import_result(result_id: uuid.UUID, bank: Bank) -> Response:
+    """Drops the result from Review; nothing is added. 404 `not_found` unless it's the Teacher's
+    and pending."""
+    result, _ = await _pending_result(bank, result_id)
+    result.state = ImportResultState.discarded
+    await bank.session.commit()
+    return Response(status_code=204)
+
+
+async def _pending_result(
+    bank: TeacherBank, result_id: uuid.UUID
+) -> tuple[ImportResult, ImportJob]:
+    result = await bank.session.get(ImportResult, result_id, with_for_update=True)
+    job = await bank.session.get(ImportJob, result.import_job_id) if result else None
+    if (
+        result is None
+        or job is None
+        or job.teacher_id != bank.teacher_id
+        or result.state != ImportResultState.pending
+    ):
+        raise AppError(404, "not_found", "That item is no longer waiting in Review.")
+    return result, job
 
 
 def _filename(upload: UploadFile) -> str:

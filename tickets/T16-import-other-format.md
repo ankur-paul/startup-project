@@ -1,5 +1,5 @@
 # T16 — Import other formats with AI extraction
-**Status:** TODO
+**Status:** DONE
 **Prereqs:** T06, T15 · **Branch:** t16-import-other-format
 
 ## Goal
@@ -29,6 +29,26 @@ Paths under `project/backend/`.
 ## Details
 - Tests use `fake_anthropic` with a queued `Extraction`; one test marked `eval` calls the real API on the fixtures.
 - If the real Teacher files arrive later, add them next to the generated ones and rerun the `eval` test.
+- Done as built:
+  - `own_format.docx_to_markdown` is Pandoc → our Markdown, split out of `read_own`; both import paths use
+    it. `pipeline._image_saver` is shared the same way.
+  - `split_chunks` packs pieces up to 5,000 words (`CHUNK_WORDS`). It cuts at headings first, then, in a
+    section too long for one chunk, before a paragraph starting with the next Question number (`1.`, `1\.`,
+    `Q1`, `Question 1`). Following the count keeps an Answer's own `1.` steps from counting as Questions.
+    A section with nowhere to cut stays whole.
+  - `extract` runs at effort `medium`. A `custom` style guess is saved as `detailed` (no name to give it);
+    blank Questions are dropped and a blank Answer becomes null.
+  - Results get `created_at` a microsecond apart, so Review lists them in file order.
+  - A failed model call fails the Import with `AI_UNAVAILABLE`, a plain message, and keeps nothing.
+  - Accept takes the request's `TeacherAction` and passes it to `import_answer` only when the file was
+    marked own checked work (else Unverified). `answerMd: null` or `""` adds the Question alone. Accept on a
+    decided or another Teacher's result is 404 `not_found`; Discard is 204.
+  - New pytest marker `eval`, left out of the default run like `slow` (README "Tests").
+  - Known gaps: a file with all answers at the end can put Questions and Answers in different chunks; a
+    long section with no headings and no Question numbers is one chunk, which may pass the output limit.
+  - Check run 2026-12-02 on the dev DB as `t16-check@example.com`: 6 of 6 items extracted word for word,
+    accept → `verified` in `GET /questions`. One chunk: 1,824 input and 529 output tokens (about $0.02).
+    `eval`: 3 of 3 files pass.
 
 ## Tests
 - `tests/imports/test_extract.py`: chunking never splits a Question; a fake extraction becomes `pending` results;
@@ -42,7 +62,7 @@ the worker runs, `GET /review` lists the extracted items under `importResults`; 
 `GET /questions` as `verified`.
 
 ## Done when
-- [ ] Fixture files and their generator are committed
-- [ ] Other-format files become pending import results through the AI
-- [ ] Accept and Discard work, and Accept dedupes
-- [ ] Committed: `T16: import other formats`
+- [x] Fixture files and their generator are committed
+- [x] Other-format files become pending import results through the AI
+- [x] Accept and Discard work, and Accept dedupes
+- [x] Committed: `T16: import other formats`
