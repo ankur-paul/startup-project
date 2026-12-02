@@ -132,7 +132,7 @@ Things that must **never** happen. Write a test for each:
 
 1. `POST /conversations/:id/messages` saves the Teacher's message and opens an SSE response.
 2. `agent/runner.py` loads the conversation's stored content blocks, adds the new user message, and starts the Tool Runner with streaming on:
-   - `model="claude-opus-5-5"`, `thinking={"type": "adaptive"}`, and `output_config={"effort": settings.EFFORT}`. Set effort explicitly: Opus 5.5 defaults to `medium`. Start at `medium` and compare against `high` on your eval questions (§11).
+   - `model="claude-opus-5-5"`, `thinking={"type": "adaptive"}`, and `output_config={"effort": settings.EFFORT}`. Set effort explicitly: Opus 5.5 defaults to `medium`. Effort is `medium`, chosen with the eval (§11, §13).
    - `tools=[...agent tools..., {"type": "web_search_20260209", "name": "web_search", "max_uses": 5}]`
    - `stream=True`, which yields one stream per model turn. Text deltas become `text_delta` events. Our own tool functions send domain events (`question_saved`, `answer`, `match_candidate`, `paper_created`, `approval_requested`) through a per-turn event queue that the SSE response reads from.
 3. After each model turn, append `stream.get_final_message()` content **unchanged** to `message`. Then append the tool results from `runner.generate_tool_call_response()` (when not `None`).
@@ -320,7 +320,7 @@ M3 comes before M4 because the own-format reader reads what the exporter writes.
 | Embedding model | A hosted embeddings API, or a local open-source model run in the worker | **Decided: local** (ASSUMPTIONS.md A1). Keep the `Embedder` interface so you can switch later. The model name is stored with each vector, so a switch means re-computing embeddings |
 | Agent revising a **Verified** Answer ("fix step 2 of my answer") | (a) v1: the agent can't modify it; it explains and the Teacher uses Edit. (b) A "proposed version": an Unverified version shown next to the Verified one, which the Teacher accepts or discards | (a) for v1. (b) needs frontend changes, so add it after the trial if it comes up often |
 | Cheaper model for tagging and import extraction | Keep `claude-opus-5-5`, or use a cheaper model for these background tasks | Your call. Measure cost from `llm_call` after M4 first |
-| Effort level for chat | `medium` (the Opus 5.5 default) vs `high` | Decide using the eval in M5 |
+| Effort level for chat | `medium` (the Opus 5.5 default) vs `high` | **Decided: `medium`** (T24, ASSUMPTIONS.md A3). The eval (`python -m evals.run`, 27 cases) passed 27/27 at both levels on 2026-12-02. `high` wrote 7% more output tokens and took 3% longer for no change in behaviour. Medium run: $2.38, high: $1.38, but the two ran together and shared the prompt cache, so medium paid most of the cache writes. Rerun the eval when the prompt, tools or model change |
 | Undo window for Approve | Seconds vs minutes | 5 minutes. After that, use Revoke |
 | Hosting | Any host with managed Postgres that supports pgvector, plus one container for the API and worker (Pandoc installed in the image) | Pick at M6 |
 | File storage | A disk volume or S3-compatible storage for uploads and exports | A disk volume for the trial |

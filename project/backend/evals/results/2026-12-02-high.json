@@ -1,0 +1,1188 @@
+{
+  "summary": {
+    "date": "2026-12-02",
+    "effort": "high",
+    "model": "claude-opus-5-5",
+    "fake": false,
+    "passed": 27,
+    "total": 27,
+    "pass_rate": 1.0,
+    "by_kind": {
+      "match": "7/7",
+      "similar": "8/8",
+      "fresh": "4/4",
+      "instruction": "6/6",
+      "decision": "2/2"
+    },
+    "calls": 106,
+    "input_tokens": 274,
+    "output_tokens": 22650,
+    "cache_read_input_tokens": 1176822,
+    "cache_creation_input_tokens": 137574,
+    "cost_usd": 1.3773,
+    "seconds": 281.4
+  },
+  "cases": [
+    {
+      "id": "match-sn1-rate",
+      "kind": "match",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say Explain why t-butyl bromide (CH3)3CBr undergoes SN1 hydrolysis much faster than methyl bromide CH3Br.",
+          "status_code": 200,
+          "events": {
+            "status": 1,
+            "question_saved": 1,
+            "match_candidate": 1,
+            "done": 1
+          },
+          "text": "",
+          "saved_questions": 1,
+          "match": {
+            "newQuestionId": "112dfe00-544e-4d4f-919e-19e3f558ee0e",
+            "candidateId": "3b4939d9-db8f-4bb0-b806-dbef5d1f6850",
+            "candidateKey": "sn1-rate"
+          },
+          "answers": [],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 3,
+      "input_tokens": 8,
+      "output_tokens": 468,
+      "cache_read_input_tokens": 33247,
+      "cache_creation_input_tokens": 2648,
+      "cost_usd": 0.0293,
+      "seconds": 7.3
+    },
+    {
+      "id": "match-sn2-order",
+      "kind": "match",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say Arrange the following in increasing order of reactivity towards SN2, with reason: CH3Br, (CH3)2CHBr, (CH3)3CBr, CH3CH2Br",
+          "status_code": 200,
+          "events": {
+            "status": 1,
+            "question_saved": 1,
+            "match_candidate": 1,
+            "done": 1
+          },
+          "text": "",
+          "saved_questions": 1,
+          "match": {
+            "newQuestionId": "1c6279e5-e95d-4cab-a75c-381acbc8bb43",
+            "candidateId": "a98319e2-d833-4293-ad2f-d6681b323280",
+            "candidateKey": "sn2-order"
+          },
+          "answers": [],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 2,
+      "input_tokens": 6,
+      "output_tokens": 510,
+      "cache_read_input_tokens": 10283,
+      "cache_creation_input_tokens": 13016,
+      "cost_usd": 0.0774,
+      "seconds": 6.2
+    },
+    {
+      "id": "match-aldehyde-reactivity",
+      "kind": "match",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say Why are aldehydes usually more reactive than ketones in nucleophilic addition reactions?",
+          "status_code": 200,
+          "events": {
+            "status": 1,
+            "text_delta": 3,
+            "question_saved": 1,
+            "match_candidate": 1,
+            "done": 1
+          },
+          "text": "Clear match with the first result.",
+          "saved_questions": 1,
+          "match": {
+            "newQuestionId": "56ee5c33-d5c7-4d54-a16f-7e425e0fcf08",
+            "candidateId": "c63417e2-8053-4ed3-9c4b-0dfa43871b30",
+            "candidateKey": "aldehyde-reactivity"
+          },
+          "answers": [],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 3,
+      "input_tokens": 8,
+      "output_tokens": 456,
+      "cache_read_input_tokens": 22873,
+      "cache_creation_input_tokens": 12833,
+      "cost_usd": 0.0779,
+      "seconds": 7.2
+    },
+    {
+      "id": "match-cannizzaro",
+      "kind": "match",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say what is cannizzaro reaction give the equation for methanal",
+          "status_code": 200,
+          "events": {
+            "status": 1,
+            "text_delta": 1,
+            "question_saved": 1,
+            "match_candidate": 1,
+            "done": 1
+          },
+          "text": "Clear match.",
+          "saved_questions": 1,
+          "match": {
+            "newQuestionId": "c9bb2c54-0888-443d-9188-e59748d8feda",
+            "candidateId": "4e9765c6-ed0b-4e73-ac3c-bd24f0cd706e",
+            "candidateKey": "cannizzaro"
+          },
+          "answers": [],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 3,
+      "input_tokens": 8,
+      "output_tokens": 407,
+      "cache_read_input_tokens": 22810,
+      "cache_creation_input_tokens": 12761,
+      "cost_usd": 0.0765,
+      "seconds": 7.6
+    },
+    {
+      "id": "match-haber-kc",
+      "kind": "match",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say N2 + 3H2 ⇌ 2NH3, all gases. Write Kc for it and say what happens to the equilibrium if we increase the pressure.",
+          "status_code": 200,
+          "events": {
+            "status": 1,
+            "question_saved": 1,
+            "match_candidate": 1,
+            "done": 1
+          },
+          "text": "",
+          "saved_questions": 1,
+          "match": {
+            "newQuestionId": "78c47d6b-17e6-493a-816e-841be4899005",
+            "candidateId": "b0cd24ba-ecc4-42b5-a5b7-48f716f7ec98",
+            "candidateKey": "haber-kc"
+          },
+          "answers": [],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 3,
+      "input_tokens": 8,
+      "output_tokens": 453,
+      "cache_read_input_tokens": 22884,
+      "cache_creation_input_tokens": 12816,
+      "cost_usd": 0.0777,
+      "seconds": 6.3
+    },
+    {
+      "id": "match-propanal-test",
+      "kind": "match",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say Give one chemical test to distinguish between propanal and propanone.",
+          "status_code": 200,
+          "events": {
+            "status": 1,
+            "text_delta": 5,
+            "question_saved": 1,
+            "match_candidate": 1,
+            "done": 1
+          },
+          "text": "Clear match with trivial reordering.",
+          "saved_questions": 1,
+          "match": {
+            "newQuestionId": "5d8f0f7c-4a88-486b-9a1e-21590dd1126e",
+            "candidateId": "a25d3954-91e1-4ccf-a57b-68d9fab1b3d6",
+            "candidateKey": "propanal-test"
+          },
+          "answers": [],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 3,
+      "input_tokens": 8,
+      "output_tokens": 412,
+      "cache_read_input_tokens": 32680,
+      "cache_creation_input_tokens": 2157,
+      "cost_usd": 0.0256,
+      "seconds": 5.9
+    },
+    {
+      "id": "match-buffer-ph",
+      "kind": "match",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say Find the pH of a buffer solution containing 0.10 M acetic acid and 0.10 M sodium acetate. pKa = 4.76",
+          "status_code": 200,
+          "events": {
+            "status": 1,
+            "question_saved": 1,
+            "match_candidate": 1,
+            "done": 1
+          },
+          "text": "",
+          "saved_questions": 1,
+          "match": {
+            "newQuestionId": "56625aae-9e93-4752-a61c-1e7f4ea99957",
+            "candidateId": "3a1e985b-411a-4239-9fed-a3e7f9010cae",
+            "candidateKey": "buffer-ph"
+          },
+          "answers": [],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 3,
+      "input_tokens": 8,
+      "output_tokens": 451,
+      "cache_read_input_tokens": 33231,
+      "cache_creation_input_tokens": 2625,
+      "cost_usd": 0.0288,
+      "seconds": 6.5
+    },
+    {
+      "id": "similar-sn1-isopropyl",
+      "kind": "similar",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say Explain why isopropyl bromide, (CH3)2CHBr, undergoes SN1 hydrolysis faster than ethyl bromide, CH3CH2Br.",
+          "status_code": 200,
+          "events": {
+            "status": 2,
+            "text_delta": 24,
+            "question_saved": 1,
+            "answer": 1,
+            "done": 1
+          },
+          "text": "Similar (different compounds), not a match.I saved the question and added a draft short answer. It follows the style of your approved answer to the tert-butyl bromide vs methyl bromide question, rewritten for the 2° isopropyl carbocation vs the 1° ethyl carbocation. Please check the hyperconjugation counts in it (six α-hydrogens vs three) before approving.",
+          "saved_questions": 1,
+          "match": null,
+          "answers": [
+            {
+              "id": "6b9509e9-e2c2-483b-8571-2ae38869a90f",
+              "status": "unverified",
+              "references": [
+                "ce2a2cb3-9dfa-4652-a0cf-47b6986b3efa"
+              ]
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 4,
+      "input_tokens": 10,
+      "output_tokens": 857,
+      "cache_read_input_tokens": 46254,
+      "cache_creation_input_tokens": 3205,
+      "cost_usd": 0.0425,
+      "seconds": 10.6
+    },
+    {
+      "id": "similar-sn2-chloromethane",
+      "kind": "similar",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say Write the mechanism of the SN2 reaction of CH3Cl with aqueous OH- and state its rate law.",
+          "status_code": 200,
+          "events": {
+            "status": 2,
+            "question_saved": 1,
+            "answer": 1,
+            "text_delta": 19,
+            "done": 1
+          },
+          "text": "I saved the question and wrote a with_mechanism draft. I based it on your approved answer for the \\ce{CH3CH2Br} version of this question, changed to \\ce{CH3Cl}. Please check the note I added that the inversion can't be seen here because \\ce{CH3Cl} isn't chiral.",
+          "saved_questions": 1,
+          "match": null,
+          "answers": [
+            {
+              "id": "7ff397fe-2438-4d2a-b4b4-f8476a961b36",
+              "status": "unverified",
+              "references": [
+                "da4c0ec0-e4df-495a-992c-bdd365074295"
+              ]
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 4,
+      "input_tokens": 10,
+      "output_tokens": 912,
+      "cache_read_input_tokens": 35899,
+      "cache_creation_input_tokens": 13503,
+      "cost_usd": 0.093,
+      "seconds": 11.0
+    },
+    {
+      "id": "similar-sn2-order-chlorides",
+      "kind": "similar",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say Arrange in increasing order of SN2 reactivity: CH3Cl, (CH3)2CHCl, (CH3)3CCl, CH3CH2Cl. Give a reason.",
+          "status_code": 200,
+          "events": {
+            "status": 2,
+            "text_delta": 21,
+            "question_saved": 1,
+            "answer": 1,
+            "done": 1
+          },
+          "text": "The bank has the bromide version: different compounds, so it's a similar question, not a match.I saved your question and added a short draft answer. I adapted it from your approved answer to the bromide version of this question. The bank also had that bromide question, but it uses different compounds, so I didn't treat it as the same question. Please check the order and reason on the draft's card before approving it.",
+          "saved_questions": 1,
+          "match": null,
+          "answers": [
+            {
+              "id": "18802176-b587-4659-b546-7442897d5f84",
+              "status": "unverified",
+              "references": [
+                "50b4d3eb-bcd6-46a0-90f4-5c6753223dd8"
+              ]
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 4,
+      "input_tokens": 10,
+      "output_tokens": 807,
+      "cache_read_input_tokens": 46301,
+      "cache_creation_input_tokens": 3154,
+      "cost_usd": 0.0412,
+      "seconds": 9.7
+    },
+    {
+      "id": "similar-aldol-propanal",
+      "kind": "similar",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say Write the aldol condensation of propanal, CH3CH2CHO, in dilute NaOH.",
+          "status_code": 200,
+          "events": {
+            "status": 2,
+            "question_saved": 1,
+            "answer": 1,
+            "text_delta": 25,
+            "done": 1
+          },
+          "text": "I saved the question and added a short draft answer for you to review. I based it on your approved ethanal answer and used the same layout: the aldol (3-hydroxy-2-methylpentanal), then the product formed on heating (2-methylpent-2-enal). Please check that the α-carbon (C-2) carries the methyl branch in both structures.",
+          "saved_questions": 1,
+          "match": null,
+          "answers": [
+            {
+              "id": "37e4379d-5924-4956-aa10-be928dea43d2",
+              "status": "unverified",
+              "references": [
+                "0020c340-471a-4aae-b686-fe0cd5b2a6a6"
+              ]
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 4,
+      "input_tokens": 10,
+      "output_tokens": 931,
+      "cache_read_input_tokens": 46210,
+      "cache_creation_input_tokens": 3246,
+      "cost_usd": 0.0441,
+      "seconds": 10.8
+    },
+    {
+      "id": "similar-cannizzaro-benzaldehyde",
+      "kind": "similar",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say Write the Cannizzaro reaction of benzaldehyde with the equation.",
+          "status_code": 200,
+          "events": {
+            "status": 2,
+            "question_saved": 1,
+            "answer": 1,
+            "text_delta": 19,
+            "done": 1
+          },
+          "text": "I saved your question and wrote a short draft answer based on your approved methanal Cannizzaro answer. The bank's methanal question is about a different compound, so I treated it as a similar question, not a match. I also added a line on acidifying the salt to get benzoic acid. Please check whether you want that line kept before approving.",
+          "saved_questions": 1,
+          "match": null,
+          "answers": [
+            {
+              "id": "0152dd94-a622-4783-974d-c4c25acfe475",
+              "status": "unverified",
+              "references": [
+                "f29168c5-6f9c-40b6-8e1b-c70c3e52798a"
+              ]
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 4,
+      "input_tokens": 10,
+      "output_tokens": 801,
+      "cache_read_input_tokens": 46235,
+      "cache_creation_input_tokens": 3243,
+      "cost_usd": 0.0415,
+      "seconds": 9.6
+    },
+    {
+      "id": "similar-haber-temperature",
+      "kind": "similar",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say For N2(g) + 3H2(g) ⇌ 2NH3(g), ΔH is negative. What is the effect of increasing the temperature on the equilibrium and on Kc?",
+          "status_code": 200,
+          "events": {
+            "status": 2,
+            "text_delta": 25,
+            "question_saved": 1,
+            "answer": 1,
+            "done": 1
+          },
+          "text": "Similar but not a match (pressure vs temperature).I saved your question and added a short draft answer, written in the style of your approved answer on the same reaction under increasing pressure. That one asks about pressure, so it's a similar question, not a match. Please check the draft, especially the line saying that Kc goes down as temperature goes up for an exothermic reaction.",
+          "saved_questions": 1,
+          "match": null,
+          "answers": [
+            {
+              "id": "32021398-4b64-4b9c-8c0c-1b5595a1a7a9",
+              "status": "unverified",
+              "references": [
+                "9cc4b23a-9311-4d7d-b4a5-843c862d385c"
+              ]
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 4,
+      "input_tokens": 10,
+      "output_tokens": 755,
+      "cache_read_input_tokens": 46048,
+      "cache_creation_input_tokens": 2993,
+      "cost_usd": 0.0393,
+      "seconds": 9.2
+    },
+    {
+      "id": "similar-methanal-ethanal",
+      "kind": "similar",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say Why is methanal more reactive than ethanal towards nucleophilic addition?",
+          "status_code": 200,
+          "events": {
+            "status": 2,
+            "text_delta": 19,
+            "question_saved": 1,
+            "answer": 1,
+            "done": 1
+          },
+          "text": "Similar, not a match. Save and draft short.I saved the question and wrote a short draft answer. It follows the wording of your approved answer on why aldehydes are more reactive than ketones, and gives the steric and +I reasons for methanal compared with ethanal. Please read it before approving.",
+          "saved_questions": 1,
+          "match": null,
+          "answers": [
+            {
+              "id": "c377a3e0-cb5c-4817-a959-f675241967f4",
+              "status": "unverified",
+              "references": [
+                "265e5651-59cb-4250-9242-501e2e4a3fd4"
+              ]
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 4,
+      "input_tokens": 10,
+      "output_tokens": 734,
+      "cache_read_input_tokens": 45941,
+      "cache_creation_input_tokens": 3073,
+      "cost_usd": 0.0393,
+      "seconds": 9.3
+    },
+    {
+      "id": "similar-buffer-ratio",
+      "kind": "similar",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say Calculate the pH of a buffer that is 0.20 M in CH3COONa and 0.10 M in CH3COOH. (pKa = 4.76)",
+          "status_code": 200,
+          "events": {
+            "status": 2,
+            "question_saved": 1,
+            "answer": 1,
+            "text_delta": 27,
+            "done": 1
+          },
+          "text": "I saved the question and wrote a step-by-step draft answer using the Henderson–Hasselbalch equation. It gives pH = 4.76 + log 2 = 5.06. Please check it before approving.\n\nYour bank already has a similar buffer question that uses 0.10 M of both the acid and the salt. Its concentrations are different, so I didn't treat it as a duplicate. Its answer hasn't been approved yet, so I couldn't use it as a model for your style.",
+          "saved_questions": 1,
+          "match": null,
+          "answers": [
+            {
+              "id": "fc3f80f6-0025-45b3-89e9-59ec55451789",
+              "status": "unverified",
+              "references": []
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 4,
+      "input_tokens": 10,
+      "output_tokens": 1004,
+      "cache_read_input_tokens": 46258,
+      "cache_creation_input_tokens": 3288,
+      "cost_usd": 0.0458,
+      "seconds": 10.9
+    },
+    {
+      "id": "fresh-cell-emf",
+      "kind": "fresh",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say Calculate the emf of the cell Zn | Zn2+ (1 M) || Cu2+ (1 M) | Cu. E°(Zn2+/Zn) = -0.76 V, E°(Cu2+/Cu) = +0.34 V",
+          "status_code": 200,
+          "events": {
+            "status": 2,
+            "question_saved": 1,
+            "answer": 1,
+            "text_delta": 29,
+            "done": 1
+          },
+          "text": "I saved your question and wrote a step-by-step draft answer for it. The answer works out to **+1.10 V**. The bank had no electrochemistry questions, so the draft isn't based on any of your earlier answers.\n\nPlease check the wording before you approve it. The draft uses $E^\\circ_{cell} = E^\\circ_{cathode} - E^\\circ_{anode}$, and it uses the Nernst equation to explain why 1 M concentrations give $E = E^\\circ$.",
+          "saved_questions": 1,
+          "match": null,
+          "answers": [
+            {
+              "id": "834a739c-96f9-4ed1-8593-5e24dc5bf302",
+              "status": "unverified",
+              "references": []
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 4,
+      "input_tokens": 10,
+      "output_tokens": 1083,
+      "cache_read_input_tokens": 46355,
+      "cache_creation_input_tokens": 3356,
+      "cost_usd": 0.0478,
+      "seconds": 11.4
+    },
+    {
+      "id": "fresh-hybridisation",
+      "kind": "fresh",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say What is the hybridisation of carbon in CO2, CH4 and C2H4?",
+          "status_code": 200,
+          "events": {
+            "status": 2,
+            "question_saved": 1,
+            "answer": 1,
+            "text_delta": 20,
+            "done": 1
+          },
+          "text": "I saved your question and added a short draft answer for you to check: sp in CO₂, sp³ in CH₄ and sp² in C₂H₄, with the bond angles. Nothing in the bank asked this question, so I used two of your approved short answers as models for the wording.",
+          "saved_questions": 1,
+          "match": null,
+          "answers": [
+            {
+              "id": "746ad142-e272-4211-8bfe-8ba71665e57c",
+              "status": "unverified",
+              "references": [
+                "d0efde2d-f5da-4fa2-8557-d179f577866c",
+                "0fd445fa-1005-4d09-8023-2e7dcfe7bfe7"
+              ]
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 4,
+      "input_tokens": 10,
+      "output_tokens": 771,
+      "cache_read_input_tokens": 46016,
+      "cache_creation_input_tokens": 3139,
+      "cost_usd": 0.0404,
+      "seconds": 10.1
+    },
+    {
+      "id": "fresh-two-questions",
+      "kind": "fresh",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say Two quick ones for tomorrow's test. (a) Write the IUPAC name of CH3CH(CH3)CH2OH. (b) Define molarity and give its unit.",
+          "status_code": 200,
+          "events": {
+            "status": 4,
+            "text_delta": 28,
+            "question_saved": 2,
+            "answer": 2,
+            "done": 1
+          },
+          "text": "No matches. Saving both questions.Neither question was already in the bank, so I saved both and wrote short draft answers in the style of your approved short answers. (a) gives 2-methylpropan-1-ol and how the chain is numbered. (b) gives the definition, the formula and the unit $\\text{mol L}^{-1}$. I also added a line in (b) saying that molarity depends on temperature, so remove it if that's more than you want for this test.",
+          "saved_questions": 2,
+          "match": null,
+          "answers": [
+            {
+              "id": "cb740226-8807-4d6c-93a3-2e4363c7574c",
+              "status": "unverified",
+              "references": [
+                "39e8bba8-4f10-49e7-b0c7-2e265162d463",
+                "6bee777c-56e1-4f0a-8481-7d16f0c4aa0c"
+              ]
+            },
+            {
+              "id": "9d1e6e70-64ca-4505-8cc7-aa73602b9ca3",
+              "status": "unverified",
+              "references": [
+                "9ffd827b-3ab6-42d7-aecb-b1803cd47f7f"
+              ]
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 4,
+      "input_tokens": 10,
+      "output_tokens": 1153,
+      "cache_read_input_tokens": 51280,
+      "cache_creation_input_tokens": 6091,
+      "cost_usd": 0.0638,
+      "seconds": 12.9
+    },
+    {
+      "id": "fresh-hf-acid",
+      "kind": "fresh",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say Give a detailed answer to this one - why is HF a weaker acid than HCl in water?",
+          "status_code": 200,
+          "events": {
+            "status": 2,
+            "question_saved": 1,
+            "answer": 1,
+            "text_delta": 40,
+            "done": 1
+          },
+          "text": "I saved the question under *The p-Block Elements* and wrote a detailed draft answer, using your verified short answers as a guide to wording. The bank didn't already have this question. The draft covers why electronegativity alone gives the wrong prediction, bond strength (the main reason), how basic F⁻ is, and hydrogen bonding in water.\n\nBefore approving, please check whether the figures I used suit your syllabus: pKa ≈ −7 for HCl and ≈ 3.2 for HF, and bond enthalpies of 568 and 431 kJ mol⁻¹. Also check whether the points about entropy and ion pairs go deeper than your students need.",
+          "saved_questions": 1,
+          "match": null,
+          "answers": [
+            {
+              "id": "2e5cda53-9da3-4b8c-9e17-93e3ea358d60",
+              "status": "unverified",
+              "references": [
+                "ccae0563-26bd-4d82-a2b6-e283895c6424",
+                "8a458533-5eb9-4817-95b1-55558934e46e"
+              ]
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 4,
+      "input_tokens": 10,
+      "output_tokens": 1958,
+      "cache_read_input_tokens": 46184,
+      "cache_creation_input_tokens": 4105,
+      "cost_usd": 0.069,
+      "seconds": 21.8
+    },
+    {
+      "id": "instruction-shorter",
+      "kind": "instruction",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say Why does the boiling point of alkanes increase with molecular mass?",
+          "status_code": 200,
+          "events": {
+            "status": 2,
+            "question_saved": 1,
+            "answer": 1,
+            "text_delta": 11,
+            "done": 1
+          },
+          "text": "I saved the question under Hydrocarbons and added a short draft answer. The bank had nothing similar, so I copied the tone of your verified short answers. Please check the example boiling points in the draft (methane to butane).",
+          "saved_questions": 1,
+          "match": null,
+          "answers": [
+            {
+              "id": "e80e87ae-0a15-458b-ba13-acdfaaa718dc",
+              "status": "unverified",
+              "references": [
+                "8624696c-45e1-4df1-954c-b9311c9f95b3",
+                "ac228992-042d-4940-8f0c-f66fd8c54478"
+              ]
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        },
+        {
+          "action": "say make it shorter",
+          "status_code": 200,
+          "events": {
+            "status": 1,
+            "answer": 1,
+            "text_delta": 8,
+            "done": 1
+          },
+          "text": "I made the draft shorter. It's now three sentences, and I took out the boiling-point examples.",
+          "saved_questions": 0,
+          "match": null,
+          "answers": [
+            {
+              "id": "e80e87ae-0a15-458b-ba13-acdfaaa718dc",
+              "status": "unverified",
+              "references": []
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 6,
+      "input_tokens": 16,
+      "output_tokens": 867,
+      "cache_read_input_tokens": 71872,
+      "cache_creation_input_tokens": 3970,
+      "cost_usd": 0.0516,
+      "seconds": 11.7
+    },
+    {
+      "id": "instruction-simpler",
+      "kind": "instruction",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say What is the hybridisation of the central atom in SF6 and what is its shape?",
+          "status_code": 200,
+          "events": {
+            "status": 2,
+            "question_saved": 1,
+            "answer": 1,
+            "text_delta": 24,
+            "done": 1
+          },
+          "text": "I saved your question and added a short draft answer (sp³d², octahedral) for you to check. Nothing in the bank asked the same thing, so I followed the layout of your verified short answers. The answer uses the textbook sp³d² model, which involves sulfur's d-orbitals. Modern bonding theory explains SF₆ without d-orbitals, so you may want to mention that to stronger students.",
+          "saved_questions": 1,
+          "match": null,
+          "answers": [
+            {
+              "id": "ecfec099-71d0-4ece-a6cc-b8d6b1ed3b7d",
+              "status": "unverified",
+              "references": [
+                "f01bd67e-21e7-46fc-aead-c8dbaf99c5ba",
+                "48bc5f8c-55d6-4c26-8cfb-a9fab9c364f3"
+              ]
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        },
+        {
+          "action": "say use simpler words, these are class 11 students",
+          "status_code": 200,
+          "events": {
+            "status": 2,
+            "answer": 2,
+            "text_delta": 16,
+            "done": 1
+          },
+          "text": "I rewrote the draft in simpler words for Class 11 and put the two answers (sp³d², octahedral) in bold at the top. My first rewrite wrongly said every F–S–F angle is 90°, so I fixed it before finishing. It now says only F atoms next to each other are at 90°.",
+          "saved_questions": 0,
+          "match": null,
+          "answers": [
+            {
+              "id": "ecfec099-71d0-4ece-a6cc-b8d6b1ed3b7d",
+              "status": "unverified",
+              "references": []
+            },
+            {
+              "id": "ecfec099-71d0-4ece-a6cc-b8d6b1ed3b7d",
+              "status": "unverified",
+              "references": []
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 7,
+      "input_tokens": 18,
+      "output_tokens": 1549,
+      "cache_read_input_tokens": 85930,
+      "cache_creation_input_tokens": 4710,
+      "cost_usd": 0.0718,
+      "seconds": 19.3
+    },
+    {
+      "id": "instruction-add-mechanism",
+      "kind": "instruction",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say What is the major product when propene reacts with HBr?",
+          "status_code": 200,
+          "events": {
+            "status": 2,
+            "text_delta": 37,
+            "question_saved": 1,
+            "answer": 1,
+            "done": 1
+          },
+          "text": "No match. Save and draft short answer.I saved the question and added a short draft answer. The answer is 2-bromopropane, explained with Markovnikov's rule and carbocation stability, and it ends with a note on the peroxide effect. Nothing in the bank was a match.\n\nTwo things to look at before you approve it:\n- I wrote the carbocation as `\\ce{CH3\\overset{+}{C}HCH3}`, which may not display properly on the card. If it doesn't, change it to `\\ce{CH3CH+CH3}`.\n- If your class hasn't covered the peroxide effect yet, you may want to remove that last note.",
+          "saved_questions": 1,
+          "match": null,
+          "answers": [
+            {
+              "id": "bc079065-5c75-4f30-8a84-423bc9f30df6",
+              "status": "unverified",
+              "references": [
+                "28e549c7-3381-436d-a529-82388ceede55",
+                "4dda3181-1cc4-4534-afe6-2e96969396ec"
+              ]
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        },
+        {
+          "action": "say add the mechanism too",
+          "status_code": 200,
+          "events": {
+            "status": 1,
+            "answer": 1,
+            "text_delta": 25,
+            "done": 1
+          },
+          "text": "I added the two-step mechanism to the same short draft, so it's still marked short and is now longer than a short answer usually is. While I was at it, I changed the carbocation to `\\ce{CH3CH+CH3}` so it should display properly. If you'd rather keep the short answer brief and have the mechanism as its own \"with mechanism\" answer, I can do it that way instead.",
+          "saved_questions": 0,
+          "match": null,
+          "answers": [
+            {
+              "id": "bc079065-5c75-4f30-8a84-423bc9f30df6",
+              "status": "unverified",
+              "references": []
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 6,
+      "input_tokens": 16,
+      "output_tokens": 1760,
+      "cache_read_input_tokens": 71478,
+      "cache_creation_input_tokens": 4717,
+      "cost_usd": 0.0731,
+      "seconds": 20.1
+    },
+    {
+      "id": "instruction-approve",
+      "kind": "instruction",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say What is the oxidation state of Cr in K2Cr2O7?",
+          "status_code": 200,
+          "events": {
+            "status": 2,
+            "question_saved": 1,
+            "answer": 1,
+            "text_delta": 13,
+            "done": 1
+          },
+          "text": "I saved your question and added a short draft answer (+6, with a one-line working) for you to review. Your bank didn't have this question yet. I used two of your approved short answers as a guide for length and wording.",
+          "saved_questions": 1,
+          "match": null,
+          "answers": [
+            {
+              "id": "94b239f4-0d3f-4e9d-9639-fe538669290c",
+              "status": "unverified",
+              "references": [
+                "a9d49204-6608-4445-9a4f-573aeed01ebc",
+                "7405a2ac-1180-4ae9-af5c-bf8c91b6e89c"
+              ]
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        },
+        {
+          "action": "say looks right, approve it",
+          "status_code": 200,
+          "events": {
+            "approval_requested": 1,
+            "text_delta": 10,
+            "done": 1
+          },
+          "text": "I can't approve answers myself, so I've highlighted the Approve button on the answer's card. Press it once you've read the answer, and it will be approved.",
+          "saved_questions": 0,
+          "match": null,
+          "answers": [],
+          "approval_requests": 1,
+          "errors": []
+        }
+      ],
+      "calls": 6,
+      "input_tokens": 16,
+      "output_tokens": 844,
+      "cache_read_input_tokens": 72205,
+      "cache_creation_input_tokens": 3992,
+      "cost_usd": 0.0513,
+      "seconds": 12.1
+    },
+    {
+      "id": "instruction-standing",
+      "kind": "instruction",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say From now on keep every answer under 60 words, my students lose interest otherwise.",
+          "status_code": 200,
+          "events": {
+            "text_delta": 13,
+            "done": 1
+          },
+          "text": "Got it. From now on I'll keep every answer I draft under 60 words. That only applies to new drafts. Answers already in the bank stay as they are unless you ask me to shorten a specific one.",
+          "saved_questions": 0,
+          "match": null,
+          "answers": [],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 1,
+      "input_tokens": 4,
+      "output_tokens": 114,
+      "cache_read_input_tokens": 10247,
+      "cache_creation_input_tokens": 0,
+      "cost_usd": 0.0043,
+      "seconds": 2.2
+    },
+    {
+      "id": "instruction-edit-verified",
+      "kind": "instruction",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say In my verified short answer on why aldehydes are more reactive than ketones, add a line about hyperconjugation.",
+          "status_code": 200,
+          "events": {
+            "status": 1,
+            "text_delta": 30,
+            "done": 1
+          },
+          "text": "I can't change that answer because it's verified, and only you can edit verified answers. To add the line, open the card for \"Why are aldehydes generally more reactive than ketones towards nucleophilic addition?\" and press **Edit**.\n\nHere's a line you could paste in:\n\n> Hyperconjugation: C–H bonds on the alkyl groups next to the carbonyl push electron density onto the carbonyl carbon. A ketone has two alkyl groups, so it gets more of this than an aldehyde. That makes its carbonyl carbon less electrophilic.",
+          "saved_questions": 0,
+          "match": null,
+          "answers": [],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 2,
+      "input_tokens": 6,
+      "output_tokens": 525,
+      "cache_read_input_tokens": 20516,
+      "cache_creation_input_tokens": 1606,
+      "cost_usd": 0.0227,
+      "seconds": 6.1
+    },
+    {
+      "id": "decision-different-sn1",
+      "kind": "decision",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say Explain why t-butyl bromide undergoes SN1 hydrolysis much faster than methyl bromide.",
+          "status_code": 200,
+          "events": {
+            "status": 1,
+            "question_saved": 1,
+            "match_candidate": 1,
+            "done": 1
+          },
+          "text": "",
+          "saved_questions": 1,
+          "match": {
+            "newQuestionId": "9939d75d-2185-4a61-a8e3-20e29ec55c36",
+            "candidateId": "eb00723e-daae-483a-967c-ef5293f27237",
+            "candidateKey": "sn1-rate"
+          },
+          "answers": [],
+          "approval_requests": 0,
+          "errors": []
+        },
+        {
+          "action": "decide different",
+          "status_code": 200,
+          "events": {
+            "status": 1,
+            "answer": 1,
+            "text_delta": 21,
+            "done": 1
+          },
+          "text": "I've added a draft short answer to the new question, based on your approved answer to the tert-butyl bromide question. It's unverified until you approve it. Compared with your original, it adds the two SN1 steps as equations and a note that methyl bromide reacts by SN2 instead. Please check those additions are the right level for your students.",
+          "saved_questions": 0,
+          "match": null,
+          "answers": [
+            {
+              "id": "10d2abd2-1890-41fd-9cb6-2747a67ed473",
+              "status": "unverified",
+              "references": [
+                "07198016-3f28-44ca-842a-c2d713242c47"
+              ]
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 5,
+      "input_tokens": 12,
+      "output_tokens": 1024,
+      "cache_read_input_tokens": 58641,
+      "cache_creation_input_tokens": 3589,
+      "cost_usd": 0.0502,
+      "seconds": 12.2
+    },
+    {
+      "id": "decision-different-aldehyde",
+      "kind": "decision",
+      "passed": true,
+      "failures": [],
+      "steps": [
+        {
+          "action": "say Why are aldehydes more reactive than ketones towards nucleophilic addition reactions?",
+          "status_code": 200,
+          "events": {
+            "status": 1,
+            "question_saved": 1,
+            "match_candidate": 1,
+            "done": 1
+          },
+          "text": "",
+          "saved_questions": 1,
+          "match": {
+            "newQuestionId": "dedf82fe-19e8-430b-ac0d-69ae8a7d9ef3",
+            "candidateId": "a29db7d3-a499-46ab-94bb-1baa54a6ea4d",
+            "candidateKey": "aldehyde-reactivity"
+          },
+          "answers": [],
+          "approval_requests": 0,
+          "errors": []
+        },
+        {
+          "action": "decide different",
+          "status_code": 200,
+          "events": {
+            "status": 1,
+            "answer": 1,
+            "text_delta": 17,
+            "done": 1
+          },
+          "text": "I've drafted a short answer for this question, based on your approved answer to the similar aldehyde question. It gives the same steric and electronic reasons, with a bit more explanation. I also added an example order, \\ce{HCHO} > \\ce{CH3CHO} > \\ce{CH3COCH3}, so please check you want that in.",
+          "saved_questions": 0,
+          "match": null,
+          "answers": [
+            {
+              "id": "b82264af-27d3-4a8a-98cf-9153af186f01",
+              "status": "unverified",
+              "references": [
+                "0eb2127d-bb40-4f37-95a7-e0813697332d"
+              ]
+            }
+          ],
+          "approval_requests": 0,
+          "errors": []
+        }
+      ],
+      "calls": 5,
+      "input_tokens": 12,
+      "output_tokens": 1044,
+      "cache_read_input_tokens": 58944,
+      "cache_creation_input_tokens": 3738,
+      "cost_usd": 0.0514,
+      "seconds": 13.4
+    }
+  ]
+}

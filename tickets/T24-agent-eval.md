@@ -1,5 +1,5 @@
 # T24 — Agent eval and effort decision
-**Status:** BLOCKED (needs human: run eval with API key)
+**Status:** DONE
 **Prereqs:** T20, T21, T22 · **Branch:** t24-agent-eval
 
 ## Goal
@@ -35,6 +35,9 @@ Paths under `project/backend/`.
 - Done as built: `--fake` uses a scripted model that always searches, saves and drafts, so it fails the match,
   instruction and decision cases by design (dry run: 11/27). The match and Different paths were checked separately
   with a scripted model that proposes a Match. `evals/results/*-fake*.json` is gitignored.
+- Done as built: the Check ran on 2026-12-02: 27/27 at `medium` ($2.38, 274 s) and 27/27 at `high` ($1.38, 281 s).
+  Both ran at once and shared the prompt cache, so the dollar figures aren't comparable; `high` used 7% more output
+  tokens. Decided `medium` (PLAN.md §13, A3). The eval checks behaviour, not the chemistry in the drafts.
 
 ## Tests
 - manual: see Check. `tests/test_eval_cases.py` only validates that `cases.yaml` parses and every case has
@@ -47,5 +50,5 @@ effort; the decision and both scores are written to PLAN.md §13.
 ## Done when
 - [x] 20–30 eval cases including planted Match and Similar cases
 - [x] `evals.run` prints pass/fail and cost and saves results
-- [ ] Effort decided and recorded in PLAN.md §13 and ASSUMPTIONS.md A3
-- [ ] Committed: `T24: agent eval and effort decision`
+- [x] Effort decided and recorded in PLAN.md §13 and ASSUMPTIONS.md A3
+- [x] Committed: `T24: agent eval and effort decision`

@@ -14,7 +14,8 @@ models means re-embedding. No ANN index in v1: an exact scan is fast enough at t
 Teacher uses Edit.
 
 **A3. Model and effort.** `claude-opus-5-5` everywhere, including tagging and import extraction. Chat effort
-defaults to `medium` (`EFFORT` setting); T24 decides whether to move to `high`.
+is `medium` (`EFFORT` setting), decided by the T24 eval: 27/27 cases passed at both `medium` and `high`, and `high`
+only added 7% more output tokens and 3% more time (results in `evals/results/2026-12-02-*.json`).
 
 **A4. Undo window for Approve: 5 minutes** (`UNDO_WINDOW_SECONDS=300`). `POST /answers/:id/unapprove` works only
 when the Answer's latest `verification_event` is an `approve` made within the window; otherwise `409` with code
