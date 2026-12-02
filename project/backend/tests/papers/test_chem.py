@@ -48,6 +48,40 @@ TABLE = [
     (r"\ce{Zn + 2HCl -> ZnCl2 + H2 ^}", "Zn + 2HCl → ZnCl~2~ + H~2~ ↑"),
     (r"\ce{Ag+ + Cl- -> AgCl v}", "Ag^+^ + Cl^−^ → AgCl ↓"),
     (r"\ce{BaCl2 + Na2SO4 -> BaSO4 v + 2NaCl}", "BaCl~2~ + Na~2~SO~4~ → BaSO~4~ ↓ + 2NaCl"),
+    # arrows with conditions: a Word equation, the condition above the arrow (as in the dev bank)
+    (
+        r"\ce{CH3COCH3 ->[NaBH4] CH3CH(OH)CH3}",
+        r"CH~3~COCH~3~ $\overset{\mathrm{NaBH_{4}}}{\rightarrow}$ CH~3~CH(OH)CH~3~",
+    ),
+    (
+        r"\ce{CH3CH2Br + KOH ->[\Delta] CH2=CH2 + KBr + H2O}",
+        r"CH~3~CH~2~Br + KOH $\overset{\Delta}{\rightarrow}$ CH~2~=CH~2~ + KBr + H~2~O",
+    ),
+    (
+        r"\ce{(CH3)3C-Br ->[slow] (CH3)3C+ + Br-}",
+        r"(CH~3~)~3~C-Br $\overset{\mathrm{slow}}{\rightarrow}$ (CH~3~)~3~C^+^ + Br^−^",
+    ),
+    (
+        r"\ce{CH3CHO + HCN ->[OH-] CH3CH(OH)CN}",
+        r"CH~3~CHO + HCN $\overset{\mathrm{OH^{-}}}{\rightarrow}$ CH~3~CH(OH)CN",
+    ),
+    (
+        r"\ce{CH4 ->[H2O][\Delta] CO2}",
+        r"CH~4~ $\underset{\Delta}{\overset{\mathrm{H_{2}O}}{\rightarrow}}$ CO~2~",
+    ),
+    (r"\ce{CH4 ->[][hot] 2CO2}", r"CH~4~ $\underset{\mathrm{hot}}{\rightarrow}$ 2CO~2~"),
+    (
+        r"\ce{N2 + 3H2 <=>[Fe] 2NH3}",
+        r"N~2~ + 3H~2~ $\overset{\mathrm{Fe}}{\rightleftharpoons}$ 2NH~3~",
+    ),
+    (
+        r"\ce{CH4 ->[H2O, heat] CO2}",
+        r"CH~4~ $\overset{\mathrm{H_{2}O,}\ \mathrm{heat}}{\rightarrow}$ CO~2~",
+    ),
+    (
+        r"\ce{CH4 <-[SO4^2-] CO2}",
+        r"CH~4~ $\overset{\mathrm{SO_{4}^{2-}}}{\leftarrow}$ CO~2~",
+    ),
 ]
 
 
@@ -73,6 +107,19 @@ def test_round_trip(ce: str, pandoc: str) -> None:
         (r"\ce{Fe^{3+}}", "Fe^3+^"),
         (r"\ce{H2O (l)}", "H~2~O (l)"),  # state as its own token
         (r"\ce{NaCl}", "NaCl"),
+        (
+            r"\ce{CH3CHO + HCN ->[OH^-] CH3CH(OH)CN}",
+            r"CH~3~CHO + HCN $\overset{\mathrm{OH^{-}}}{\rightarrow}$ CH~3~CH(OH)CN",
+        ),
+        (r"\ce{CH4 ->[{dil. HCl}] CO2}", r"CH~4~ $\overset{\text{dil. HCl}}{\rightarrow}$ CO~2~"),
+        (r"\ce{O2 ->[$h\nu$] 2O}", r"O~2~ $\overset{h\nu}{\rightarrow}$ 2O"),
+        (r"\ce{O2 ->[x]2O}", r"O~2~ $\overset{\mathrm{x}}{\rightarrow}$ 2O"),  # `$` before a digit
+        (r"\ce{\Delta H}", "Δ H"),
+        (r"\ce{CH3CH2\overset{+}{C}HCH3}", "CH~3~CH~2~C^+^HCH~3~"),  # from the dev bank
+        (
+            r"\ce{CH3CH2Br + KOH(alc) ->[\Delta] CH2=CH2}",
+            r"CH~3~CH~2~Br + KOH(alc) $\overset{\Delta}{\rightarrow}$ CH~2~=CH~2~",
+        ),
     ],
 )
 def test_ce_to_pandoc_other_spellings(ce: str, pandoc: str) -> None:
@@ -80,10 +127,29 @@ def test_ce_to_pandoc_other_spellings(ce: str, pandoc: str) -> None:
 
 
 def test_ce_to_pandoc_leaves_text_and_maths_alone() -> None:
-    md = r"Find $x^2 + y_2$ when \ce{H2SO4} reacts. $$\ce{H2O}$$ costs \$5 and $\ce{O2}$ too."
-    assert ce_to_pandoc(md) == (
-        r"Find $x^2 + y_2$ when H~2~SO~4~ reacts. $$\ce{H2O}$$ costs \$5 and $\ce{O2}$ too."
-    )
+    md = r"Find $x^2 + y_2$ when \ce{H2SO4} reacts. $S_N1$ costs \$5."
+    assert ce_to_pandoc(md) == r"Find $x^2 + y_2$ when H~2~SO~4~ reacts. $S_N1$ costs \$5."
+
+
+@pytest.mark.parametrize(
+    ("md", "pandoc"),
+    [
+        # from the dev bank
+        (r"Rate $= k[\ce{(CH3)3CBr}]$.", r"Rate $= k[\mathrm{(CH_{3})_{3}CBr}]$."),
+        (r"$$\ce{H2O}$$", r"$$\mathrm{H_{2}O}$$"),
+        (
+            r"$\ce{2H2 + O2 -> 2H2O}$",
+            r"$\mathrm{2H_{2}}\ +\ \mathrm{O_{2}}\ \rightarrow\ \mathrm{2H_{2}O}$",
+        ),
+        (r"$\ce{SO4^2- + Na+(aq)}$", r"$\mathrm{SO_{4}^{2-}}\ +\ \mathrm{Na^{+}(aq)}$"),
+        (
+            r"$\ce{A ->[\Delta] B v}$",
+            r"$\mathrm{A}\ \overset{\Delta}{\rightarrow}\ \mathrm{B}\ \downarrow$",
+        ),
+    ],
+)
+def test_ce_inside_maths_becomes_tex(md: str, pandoc: str) -> None:
+    assert ce_to_pandoc(md) == pandoc
 
 
 def test_ce_to_pandoc_several_and_unclosed() -> None:
@@ -109,6 +175,34 @@ def test_ce_to_pandoc_several_and_unclosed() -> None:
     ],
 )
 def test_pandoc_to_ce_in_text(pandoc: str, ce: str) -> None:
+    assert pandoc_to_ce(pandoc) == ce
+
+
+@pytest.mark.parametrize(
+    ("pandoc", "ce"),
+    [
+        # What Pandoc reads back from the Word equation of an arrow with conditions.
+        (r"CH~4~ $\overset{NaBH_{4}}{\rightarrow}$ CO~2~", r"\ce{CH4 ->[NaBH4] CO2}"),
+        (
+            r"CH~4~ $\underset{\Delta}{\overset{H_{2}O}{\rightarrow}}$ CO~2~",
+            r"\ce{CH4 ->[H2O][\Delta] CO2}",
+        ),
+        (r"CH~4~ $\underset{hot}{\rightarrow}$ CO~2~", r"\ce{CH4 ->[][hot] CO2}"),
+        (r"CH~4~ $\overset{SO_{4}^{2 -}}{\leftarrow}$ CO~2~", r"\ce{CH4 <-[SO4^2-] CO2}"),
+        (r"CH~4~ $\overset{H_{2}O,\ heat}{\rightarrow}$ CO~2~", r"\ce{CH4 ->[H2O, heat] CO2}"),
+        (r"CH~4~ $\overset{\text{dil. HCl}}{\rightarrow}$ CO~2~", r"\ce{CH4 ->[dil. HCl] CO2}"),
+        (r"N~2~ $\overset{\Delta H}{\rightleftharpoons}$ O~2~", r"\ce{N2 <=>[\Delta H] O2}"),
+        (
+            r"H~2~ $\overset{\left\lbrack Cu\left( NH_{3} \right)_{4} \right\rbrack^{2 +}}"
+            r"{\rightarrow}$ O~2~",
+            r"\ce{H2 ->[[Cu(NH3)4]^2+] O2}",
+        ),
+        # Other maths between species stays maths.
+        (r"H~2~ $x^{2}$ O~2~", r"\ce{H2} $x^{2}$ \ce{O2}"),
+        (r"H~2~ $\overset{a}{b}$ O~2~", r"\ce{H2} $\overset{a}{b}$ \ce{O2}"),
+    ],
+)
+def test_pandoc_to_ce_reads_arrows_with_conditions(pandoc: str, ce: str) -> None:
     assert pandoc_to_ce(pandoc) == ce
 
 
