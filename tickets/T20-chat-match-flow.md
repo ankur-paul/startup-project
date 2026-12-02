@@ -1,5 +1,5 @@
 # T20 — Match flow in chat
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** T15, T19 · **Branch:** t20-chat-match-flow
 
 ## Goal

@@ -1,4 +1,4 @@
-"""`POST /match-decisions` for Review's possible duplicates (T15, PLAN.md §6.4)."""
+"""`POST /match-decisions` for Review's possible duplicates (T15, PLAN.md §6.4). Chat: T20."""
 
 import pytest
 from sqlalchemy import select
@@ -112,7 +112,8 @@ async def test_a_pair_that_was_never_a_candidate_is_not_found(auth_client, api_b
     assert response.status_code == 404
 
 
-async def test_a_chat_candidate_is_not_yet_supported(auth_client, db_session, pair):
+async def test_a_chat_candidate_needs_its_conversation(auth_client, db_session, pair):
+    """Chat-origin decisions stream in their chat (tests/agent/test_match_flow.py)."""
     stored, new = pair
     candidate = await db_session.scalar(select(DuplicateCandidate))
     candidate.origin = DuplicateOrigin.chat
@@ -120,6 +121,5 @@ async def test_a_chat_candidate_is_not_yet_supported(auth_client, db_session, pa
 
     response = await auth_client.post("/match-decisions", json=_decision(new, stored, "same"))
 
-    assert response.status_code == 501
-    assert response.json()["error"]["code"] == "not_yet"
+    assert response.status_code == 422
     assert new.merged_into_id is None

@@ -114,7 +114,7 @@ passes a `TeacherAction` and may merge different wordings. So no merge the Teach
 Answer onto a reworded Question.
 
 **A26. Review's "Possible duplicates" lists only import-origin candidates.** Pending, with both Questions live.
-Chat-origin ones are decided in chat (T20); `POST /match-decisions` answers them 501 `not_yet` until then.
+Chat-origin ones are decided in chat (T20, A29).
 
 **A27. A Match decision returns the Question the Teacher keeps working with.** Same returns the stored Question (with
 any Answers that moved to it); Different returns the new Question (with the candidate in `similarQuestionIds`).
@@ -122,3 +122,14 @@ any Answers that moved to it); Different returns the new Question (with the cand
 **A28. `answersToCheck` breaks time ties by file order, then style.** Used Unreviewed first, then oldest Answer
 first. Answers from one Import share `created_at` (one transaction), so ties fall back to the Question's
 `created_at` (file order), then Answer Style.
+
+## Pass 6: Match flow in chat, T20 (approved 2026-12-02)
+
+**A29. A chat Match decision keeps every mid-conversation system message where the API accepts it.** The API takes a
+`system` message only right after a `user` message, and only as the last message or followed by an `assistant` turn.
+So:
+- the turn ends as soon as `propose_match`'s tool result is stored, with no closing model call, and the history
+  ends on that `user` (tool result) message;
+- **Different** appends the system note and starts a new turn, whose reply follows the note;
+- **Same** appends the system note, then a fixed `assistant` text line (no model call) saying the stored Verified
+  Answer is shown, so the Teacher's next message never lands straight after a system message.

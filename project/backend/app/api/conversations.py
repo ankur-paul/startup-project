@@ -10,7 +10,7 @@ even if the client disconnects, so the history stays whole (PLAN.md §10).
 import asyncio
 import logging
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 from typing import Any
 
@@ -116,8 +116,14 @@ async def read_conversation(
     )
 
 
+Turn = Callable[[runner.TurnContext], Awaitable[None]]
+
+
 async def _run_turn(
-    teacher_id: uuid.UUID, conversation_id: uuid.UUID, events: asyncio.Queue[ChatEvent]
+    teacher_id: uuid.UUID,
+    conversation_id: uuid.UUID,
+    events: asyncio.Queue[ChatEvent],
+    turn: Turn | None,
 ) -> None:
     try:
         async with open_turn_session() as session:
@@ -127,7 +133,7 @@ async def _run_turn(
                 conversation_id=conversation_id,
                 events=events,
             )
-            await runner.run_turn(ctx)
+            await (turn or runner.run_turn)(ctx)
     except Exception:
         # run_turn sends its own error and done; this covers a session that never opened. A
         # second done after run_turn's is harmless: the stream has already ended.
@@ -136,10 +142,13 @@ async def _run_turn(
         await events.put(DoneEvent())
 
 
-def start_turn(teacher_id: uuid.UUID, conversation_id: uuid.UUID) -> asyncio.Queue[ChatEvent]:
-    """Run one agent turn in the background; its events arrive on the returned queue."""
+def start_turn(
+    teacher_id: uuid.UUID, conversation_id: uuid.UUID, turn: Turn | None = None
+) -> asyncio.Queue[ChatEvent]:
+    """Run one agent turn in the background (`runner.run_turn` unless `turn` is given); its
+    events arrive on the returned queue."""
     events: asyncio.Queue[ChatEvent] = asyncio.Queue()
-    task = asyncio.create_task(_run_turn(teacher_id, conversation_id, events))
+    task = asyncio.create_task(_run_turn(teacher_id, conversation_id, events, turn))
     running_turns.add(task)
     task.add_done_callback(running_turns.discard)
     return events
@@ -151,6 +160,11 @@ async def _sse(events: asyncio.Queue[ChatEvent]) -> AsyncIterator[dict[str, str]
         yield event.to_sse()
         if isinstance(event, DoneEvent):
             return
+
+
+def stream(events: asyncio.Queue[ChatEvent]) -> EventSourceResponse:
+    """The SSE response for a turn's events, up to and including `done`."""
+    return EventSourceResponse(_sse(events), ping=HEARTBEAT_SECONDS)
 
 
 @router.post("/conversations/{conversation_id}/messages")
@@ -171,5 +185,4 @@ async def send_message(
     )
     await session.commit()
 
-    events = start_turn(teacher.id, conversation.id)
-    return EventSourceResponse(_sse(events), ping=HEARTBEAT_SECONDS)
+    return stream(start_turn(teacher.id, conversation.id))

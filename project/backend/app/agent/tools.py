@@ -22,6 +22,7 @@ from sqlalchemy import select
 from app.agent.events import (
     AnswerEvent,
     ApprovalRequestedEvent,
+    MatchCandidateEvent,
     PaperCreatedEvent,
     PaperSummary,
     QuestionSavedEvent,
@@ -48,6 +49,8 @@ class PaperItemArg(BaseModel):
 
 
 Body = Annotated[str, Field(min_length=1)]
+
+MATCH_PROPOSED = "Wait for the Teacher's decision. End your turn now without drafting."
 
 
 def _json(value: Any) -> str:
@@ -176,6 +179,29 @@ def make_tools(ctx: "TurnContext", bank: AgentBank) -> list[BetaAsyncFunctionToo
 
     @beta_async_tool
     @_recoverable
+    async def propose_match(
+        new_question_id: uuid.UUID,
+        candidate_question_id: uuid.UUID,
+        reason: Body,
+    ) -> str:
+        """Ask the Teacher whether the Question they just asked is one already in the bank.
+
+        Only for a clear Match: the same question with trivial differences in wording. The
+        Teacher sees both and picks Same or Different. Your turn ends when this returns.
+
+        Args:
+            new_question_id: The Question save_question just saved.
+            candidate_question_id: The bank Question it matches.
+            reason: One short sentence on why they are the same question.
+        """
+        _, candidate = await bank.propose_match(new_question_id, candidate_question_id)
+        out = await serializers.question_out(session, candidate)
+        await ctx.events.put(MatchCandidateEvent(new_question_id=new_question_id, candidate=out))
+        ctx.end_after_tools = True
+        return MATCH_PROPOSED
+
+    @beta_async_tool
+    @_recoverable
     async def add_draft_answer(
         question_id: uuid.UUID,
         style: AnswerStyle,
@@ -298,6 +324,7 @@ def make_tools(ctx: "TurnContext", bank: AgentBank) -> list[BetaAsyncFunctionToo
         search_bank,
         get_question,
         save_question,
+        propose_match,
         add_draft_answer,
         revise_draft_answer,
         build_paper,

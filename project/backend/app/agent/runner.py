@@ -12,6 +12,9 @@
 Before the first request it adds a `system` message with the Teacher's preferred websites when
 they differ from the last ones this conversation was told (§6.3), so the system prompt stays fixed.
 
+A tool can end the turn early (`ctx.end_after_tools`): `propose_match` does, so the Teacher decides
+before anything is drafted, and `run_after_decision` carries on from there.
+
 It always ends with a `DoneEvent`. A refusal, a reply cut off at `max_tokens`, or a failed call
 send an `ErrorEvent` first.
 
@@ -73,6 +76,9 @@ class TurnContext:
     teacher_id: uuid.UUID
     conversation_id: uuid.UUID
     events: asyncio.Queue[ChatEvent]
+    end_after_tools: bool = False
+    """Set by a tool (`propose_match`): end the turn once this reply's tool results are stored,
+    without another model call, so the history ends on that `user` message (ASSUMPTIONS.md A29)."""
 
 
 def request_params() -> dict[str, Any]:
@@ -228,6 +234,8 @@ async def run_turn(ctx: TurnContext) -> None:
                         session, ctx.conversation_id, MessageRole.user, list(response["content"])
                     )
             await session.commit()
+            if ctx.end_after_tools:
+                break
             start = time.perf_counter()
     except Exception:
         log.exception("Chat turn failed (conversation %s)", ctx.conversation_id)
@@ -237,3 +245,13 @@ async def run_turn(ctx: TurnContext) -> None:
         if runner is not None:
             await runner.close()
         await _emit(ctx, DoneEvent())
+
+
+async def run_after_decision(ctx: TurnContext) -> None:
+    """The turn after the Teacher picks Different on a Match prompt (PLAN.md §6.4, T20).
+
+    No new Teacher message: the history ends with `propose_match`'s tool result and the decision's
+    `system` note, and the model replies to that. The preferred-websites note waits for the next
+    Teacher message, since a system message can't follow another one here.
+    """
+    await run_turn(ctx)
