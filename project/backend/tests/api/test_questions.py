@@ -133,6 +133,9 @@ async def test_list_is_newest_first_with_filters(auth_client, api_bank, api_agen
     assert await ids(topic="kinetics") == [str(sn1.id)]
     assert await ids(style="detailed") == [str(aldol.id)]
     assert await ids(style="detailed", status="verified") == []
+    assert await ids(status="none") == [str(bare.id)]  # "Needs an answer"
+    assert await ids(status="none", style="detailed") == [str(bare.id), str(sn1.id)]
+    assert await ids(status="none", chapter="Haloalkanes") == []
     bad = await auth_client.get("/questions", params={"status": "approved"})
     assert bad.status_code == 422
     assert bad.json()["error"]["code"] == "validation_error"
@@ -160,9 +163,38 @@ async def test_q_searches_best_first_with_filters(auth_client, api_bank, api_act
     await api_bank.save_answer(api_action, tert.id, SHORT, "Ionisation first.", approve=True)
     assert await ids(q="bromide", status="verified") == [str(tert.id)]
     assert len(await ids(q="  ")) == 3  # a blank q lists everything
+    assert set(await ids(q="bromide", status="none")) == {str(methyl.id)}
 
 
 async def test_another_teachers_question_is_404(auth_client, teacher_bank):
     question = await teacher_bank.create_question("Define pH.", MANUAL)
     assert (await auth_client.get(f"/questions/{question.id}")).status_code == 404
     assert (await auth_client.get("/questions")).json() == []
+
+
+async def test_tags_are_the_distinct_chapters_and_topics_sorted_ignoring_case(
+    auth_client, api_bank, api_action, teacher_bank
+):
+    await api_bank.create_question("Define SN1.", MANUAL, chapter="Haloalkanes", topics=["SN1"])
+    await api_bank.create_question(
+        "Define SN2.", MANUAL, chapter="Haloalkanes", topics=["SN2", "kinetics"]
+    )
+    await api_bank.create_question("Define aldol.", MANUAL, chapter="Aldehydes", topics=["aldol"])
+    await api_bank.create_question("Define Kc.", MANUAL)  # no chapter, no topics
+    gone = await api_bank.create_question(
+        "Define pH.", MANUAL, chapter="Equilibrium", topics=["pH"]
+    )
+    await api_bank.delete_question(api_action, gone.id)
+    await teacher_bank.create_question("Theirs.", MANUAL, chapter="Theirs", topics=["theirs"])
+
+    response = await auth_client.get("/tags")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "chapters": ["Aldehydes", "Haloalkanes"],
+        "topics": ["aldol", "kinetics", "SN1", "SN2"],
+    }
+
+
+async def test_tags_when_the_bank_is_empty(auth_client):
+    assert (await auth_client.get("/tags")).json() == {"chapters": [], "topics": []}

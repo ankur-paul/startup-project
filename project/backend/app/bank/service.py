@@ -39,7 +39,7 @@ from app.bank.normalize import normalize
 from app.bank.search import QuestionFilters
 from app.bank.verification import VerificationEventKind as Kind
 from app.errors import AppError
-from app.papers.models import Paper
+from app.papers.models import Paper, PaperExport
 from app.papers.service import ItemIn, PaperService
 
 
@@ -75,6 +75,16 @@ class TeacherBank:
             .order_by(Question.created_at.desc(), Question.id.desc())
         )
         return list(await self.session.scalars(query))
+
+    async def tags(self) -> tuple[list[str], list[str]]:
+        """The distinct chapters and topics of live Questions, each sorted ignoring case: the
+        Bank's filters."""
+        live = search.live(self.teacher_id)
+        chapters = await self.session.scalars(select(Question.chapter).where(*live).distinct())
+        topics = await self.session.scalars(
+            select(func.unnest(Question.topics)).where(*live).distinct()
+        )
+        return _sorted_tags(chapters), _sorted_tags(topics)
 
     async def versions(self, answer_id: uuid.UUID) -> list[AnswerVersion]:
         """Every version of an Answer, oldest first."""
@@ -277,6 +287,33 @@ class TeacherBank:
             self.session, answer, body_md, VersionAuthor.teacher, None, kind, action
         )
 
+    async def delete_answer(self, action: TeacherAction, answer_id: uuid.UUID) -> None:
+        """Delete an Answer for good, with its versions and verification events (A34).
+
+        Refused (409 `answer_exported`) once it went out in an exported Paper, or is Used
+        Unreviewed: `paper_export` must keep pointing at what students got. A Paper item in its
+        style then shows as missing, and a Derived Answer of it keeps its text but loses the link.
+        """
+        self._check(action)
+        answer = await _answer(self.session, self.teacher_id, answer_id)
+        if answer.status == VerificationStatus.used_unreviewed or await _exported(
+            self.session, answer.id
+        ):
+            raise AppError(
+                409,
+                "answer_exported",
+                "This Answer went out in an exported Paper, so it's kept as a record of what "
+                "students got. Edit it or Revoke it instead.",
+            )
+        await self.session.execute(
+            update(Answer)
+            .where(Answer.derived_from_answer_id == answer.id)
+            .values(derived_from_answer_id=None)
+            .execution_options(synchronize_session="fetch")
+        )
+        await self.session.delete(answer)  # versions and events go with it (ON DELETE CASCADE)
+        await self.session.flush()
+
     async def approve(self, action: TeacherAction, answer_id: uuid.UUID) -> Answer:
         return await self._change_status(action, answer_id, Kind.approve)
 
@@ -458,6 +495,20 @@ async def _answer(session: AsyncSession, teacher_id: uuid.UUID, answer_id: uuid.
     if answer is None:
         raise AppError(404, "not_found", "Answer not found.")
     return answer
+
+
+def _sorted_tags(tags: Iterable[str | None]) -> list[str]:
+    return sorted({t for t in tags if t and t.strip()}, key=lambda t: (t.casefold(), t))
+
+
+async def _exported(session: AsyncSession, answer_id: uuid.UUID) -> bool:
+    """Whether any `paper_export` lists this Answer as sent out."""
+    found = await session.scalar(
+        select(PaperExport.id)
+        .where(PaperExport.items.contains([{"answer_id": str(answer_id)}]))
+        .limit(1)
+    )
+    return found is not None
 
 
 async def _answer_in_style(

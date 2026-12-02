@@ -164,3 +164,17 @@ stored tool calls, with Questions, Answers and Papers as they are now; nothing e
 nothing (a refusal or a failed call) shows a "no reply was saved" error; a cut-off reply shows the cut-off error. The
 contract in `../frontend/PLAN.md` §8 gains `events`.
 
+
+**A34. Deleting an Answer removes it for good, unless it went out to students.** `DELETE /answers/:id` (204) deletes
+the Answer row; its versions and verification events go with it (`ON DELETE CASCADE`). It's refused with 409
+`answer_exported` when any `paper_export` lists the Answer, or it's Used Unreviewed: `paper_export` is the record of
+what students got (PLAN §4), so the Answer and its versions must stay. The Teacher can Edit or Revoke it instead, and
+deleting the Paper (which deletes its exports) makes it deletable again unless it's Used Unreviewed. A Paper item in
+its style shows as missing until the Teacher writes a new one; a Derived Answer of it keeps its text and loses
+`derivedFromAnswerId`. Another Teacher's Answer is 404. No soft delete: an Answer has no `deleted_at`, and a deleted
+one has no use the export rule doesn't already cover.
+
+**A35. A file is served only to the Teacher it belongs to.** `GET /files/uploads/{name}` needs an `upload` row of the
+Teacher's with that name; `GET /files/exports/{name}` needs a `paper_export` of one of their Papers. Anything else is
+404, like a missing file, so another Teacher's file names can't be probed. A file with no row (an export of a deleted
+Paper) is no longer served.

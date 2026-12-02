@@ -12,7 +12,7 @@ import uuid
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,13 +26,19 @@ LEG_DEPTH = 50  # rows each leg ranks before fusion
 WORD_SIMILARITY_THRESHOLD = 0.6  # A22: pg_trgm's default
 
 
+NO_ANSWER = "none"  # the `status` filter for Questions with no Answer ("Needs an answer")
+
+type StatusFilter = VerificationStatus | Literal["none"]
+
+
 @dataclass(frozen=True)
 class QuestionFilters:
     """Bank list filters (`GET /questions`). `status` and `style` match Questions with such an
-    Answer; given both, the same Answer must have that style and that status.
+    Answer; given both, the same Answer must have that style and that status. `status="none"`
+    matches Questions with no Answer, or with none in `style` when that's given.
     """
 
-    status: VerificationStatus | None = None
+    status: StatusFilter | None = None
     chapter: str | None = None
     topic: str | None = None
     style: AnswerStyle | None = None
@@ -62,7 +68,12 @@ def matching(teacher_id: uuid.UUID, filters: QuestionFilters | None) -> list[Any
         conditions.append(Question.chapter == filters.chapter)
     if filters.topic is not None:
         conditions.append(Question.topics.any_() == filters.topic)
-    if filters.status is not None or filters.style is not None:
+    if filters.status == NO_ANSWER:
+        answer = exists().where(Answer.question_id == Question.id)
+        if filters.style is not None:
+            answer = answer.where(Answer.style == filters.style)
+        conditions.append(~answer)
+    elif filters.status is not None or filters.style is not None:
         answer = exists().where(Answer.question_id == Question.id)
         if filters.status is not None:
             answer = answer.where(Answer.status == filters.status)

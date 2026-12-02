@@ -1,5 +1,7 @@
 """Preview: the export's Markdown as HTML (T13, PLAN.md §9)."""
 
+import re
+
 from app.bank.models import AnswerStyle
 from app.papers import docx_export
 from app.papers.docx_export import ExportItem
@@ -43,3 +45,20 @@ def test_maths_is_mathml():
     html = docx_export.render_html(docx_export.build_markdown(items, "questions"))
 
     assert "<math" in html
+
+
+def test_arrows_with_conditions_and_ce_in_maths_are_mathml():
+    # From the dev bank: a condition on the arrow, \Delta, and \ce{} inside $…$.
+    answer = (
+        r"\ce{CH3COCH3 ->[NaBH4] CH3CH(OH)CH3} and \ce{CH3CH2Br + KOH ->[\Delta] CH2=CH2}."
+        "\n\n"
+        r"Rate $= k[\ce{(CH3)3CBr}]$."
+    )
+    items = [ExportItem("Reduce it.", AnswerStyle.short, None, answer)]
+
+    html = docx_export.render_html(docx_export.build_markdown(items, "answer_key"))
+
+    shown = re.sub(r"<annotation.*?</annotation>", "", html, flags=re.S)
+    assert "->[" not in shown and "\\" not in shown and "$" not in shown
+    assert shown.count("<mover><mo>→</mo>") == 2  # the condition above the arrow
+    assert "<mi>Δ</mi>" in shown
