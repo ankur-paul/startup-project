@@ -1,5 +1,5 @@
 # T24 — Agent eval and effort decision
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** T20, T21, T22 · **Branch:** t24-agent-eval
 
 ## Goal
