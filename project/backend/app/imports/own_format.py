@@ -113,15 +113,24 @@ def read_own(path: Path, save_image: SaveImage | None = None) -> list[ParsedItem
     with tempfile.TemporaryDirectory() as tmp:
         marked = Path(tmp) / "marked.docx"
         doc.save(str(marked))
+        md = docx_to_markdown(marked, save_image)
+    return _items(blocks, _split(md, nonce, len(blocks)))
+
+
+def docx_to_markdown(path: Path, save_image: SaveImage | None = None) -> str:
+    """Any Word file as our Markdown, through Pandoc: step 3 of `read_own`, also used for files in
+    other formats (T16). Formulas stay as Pandoc writes them (`H~2~O`); `chem.pandoc_to_ce` is the
+    caller's. Blocks: call it in `asyncio.to_thread`."""
+    with tempfile.TemporaryDirectory() as tmp:
         media = Path(tmp) / "media"
         tree = json.loads(
-            pypandoc.convert_file(str(marked), "json", extra_args=[f"--extract-media={media}"])
+            pypandoc.convert_file(str(path), "json", extra_args=[f"--extract-media={media}"])
         )
         _tidy(tree["blocks"], save_image or (lambda p: f"media/{p.name}"))
         md = pypandoc.convert_text(
             json.dumps(tree), WRITE_FORMAT, format="json", extra_args=["--wrap=none"]
         )
-    return _items(blocks, _split(_tidy_text(md), nonce, len(blocks)))
+    return _tidy_text(md)
 
 
 def _blocks(doc) -> list[_Block]:

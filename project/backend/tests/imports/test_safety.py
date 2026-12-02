@@ -2,7 +2,6 @@
 
 import zipfile
 
-import pypandoc
 import pytest
 from sqlalchemy import func, select
 
@@ -10,7 +9,7 @@ from app.bank.models import AnswerStyle, Question
 from app.config import get_settings
 from app.errors import AppError
 from app.imports import pipeline
-from app.imports.models import ImportFormat, ImportState
+from app.imports.models import ImportState
 from app.imports.safety import MB, check_docx
 from app.papers.docx_export import ExportItem
 from tests.fixtures.imports import own_docx, queue_import
@@ -80,26 +79,6 @@ async def test_an_unreadable_file_fails_its_import_with_the_reason(
         select(func.count()).select_from(Question).where(Question.teacher_id == other_teacher.id)
     )
     assert added == 0
-
-
-async def test_a_word_file_in_another_format_waits_for_t16(
-    db_session, other_teacher, export_storage, tmp_path
-):
-    src = tmp_path / "notes.docx"
-    pypandoc.convert_text(
-        "1. What is a mole?\n\nAnswer: 6.022e23 things.",
-        "docx",
-        format="markdown",
-        outputfile=str(src),
-    )
-    job = await queue_import(db_session, other_teacher.id, src, checked=False)
-
-    await pipeline.run_import(db_session, job.id)
-
-    await db_session.refresh(job)
-    assert (job.state, job.format) == (ImportState.failed, ImportFormat.other)
-    assert job.error == pipeline.OTHER_NOT_YET
-    assert job.summary == FAILED_SUMMARY
 
 
 async def test_a_bad_file_part_way_through_adds_nothing(
