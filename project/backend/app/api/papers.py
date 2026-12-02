@@ -84,9 +84,9 @@ async def export_check(paper_id: uuid.UUID, papers: Papers) -> schemas.ExportChe
 async def export_paper(
     paper_id: uuid.UUID, body: schemas.ExportRequest, papers: Papers
 ) -> schemas.ExportResponse:
-    """Both Word files. 409 `unverified_items` if an item isn't Verified and `acceptUnverified`
-    is false; the list comes from `export-check`."""
-    files = await papers.export(paper_id, body.accept_unverified)
+    """Both files, as Word or PDF (`format`). 409 `unverified_items` if an item isn't Verified
+    and `acceptUnverified` is false; the list comes from `export-check`."""
+    files = await papers.export(paper_id, body.accept_unverified, body.format)
     await papers.session.commit()
     return schemas.ExportResponse(
         question_paper_url=files.question_paper_url, answer_key_url=files.answer_key_url

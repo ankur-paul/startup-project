@@ -5,6 +5,7 @@ import type {
   ChatEvent,
   Conversation,
   ConversationSummary,
+  ExportFormat,
   ImportStatus,
   Paper,
   PaperItem,
@@ -185,8 +186,8 @@ export const api = {
     request<Paper>('PUT', `/papers/${id}`, data),
   deletePaper: (id: string) => request<void>('DELETE', `/papers/${id}`),
   exportCheck: (id: string) => request<{ unverified: PaperItem[] }>('GET', `/papers/${id}/export-check`),
-  exportPaper: (id: string, acceptUnverified: boolean) =>
-    request<{ questionPaperUrl: string; answerKeyUrl: string }>('POST', `/papers/${id}/export`, { acceptUnverified }),
+  exportPaper: (id: string, acceptUnverified: boolean, format: ExportFormat = 'docx') =>
+    request<{ questionPaperUrl: string; answerKeyUrl: string }>('POST', `/papers/${id}/export`, { acceptUnverified, format }),
   preview: (id: string) =>
     request<{ questionPaperHtml: string; answerKeyHtml: string }>('GET', `/papers/${id}/preview`),
 

@@ -174,3 +174,6 @@ export interface QuestionFilters {
   topic?: string
   style?: AnswerStyle
 }
+
+/** What `POST /papers/:id/export` writes: Word files, or the same files as PDFs. */
+export type ExportFormat = 'docx' | 'pdf'

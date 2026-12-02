@@ -1,5 +1,5 @@
 # T28 — Export a Paper as PDF
-**Status:** IN PROGRESS
+**Status:** DONE
 **Prereqs:** T27 · **Branch:** t28-pdf-export
 
 ## Goal
@@ -7,7 +7,7 @@ The Teacher asked the chat for "two PDFs". Export gives Word files only, so a Te
 each file in Word and save it again. Let Export give PDFs too.
 
 ## Scope / files
-- `project/backend/Dockerfile`: LibreOffice Writer (headless) and fonts. T26's `Dockerfile.prod` needs the same.
+- `project/backend/Dockerfile`: LibreOffice Writer and Math (headless) and fonts. T26's `Dockerfile.prod` needs the same.
 - `app/papers/pdf.py`: convert the two Word files to PDF with `soffice --headless --convert-to pdf`, one process
   per export, its own profile directory so two exports at once don't share one.
 - `POST /papers/:id/export` takes `format: "docx" | "pdf"` (default `docx`). The PDFs are made from the same Word
@@ -18,6 +18,10 @@ each file in Word and save it again. Let Export give PDFs too.
 ## Details
 - The PDF is the Word file converted, not a second renderer, so chemistry, equations and the CC styles match.
 - A failed conversion is a 500 with a plain message, nothing recorded, no files left behind.
+- Done as built: `libreoffice-math-nogui` is needed too; without it LibreOffice drops every Word equation (arrows
+  with conditions, `$…$` maths) from the PDF. The PDF keeps only the PDFs, not the Word files they came from.
+  The image grows to about 1.5 GB. Known quirk: LibreOffice sets an arrow's condition in italics (*NaBH₄*) though
+  the Word file marks it upright; Word shows it correctly.
 
 ## Tests
 - Unit: the converter's command and error handling (soffice faked).
@@ -26,6 +30,6 @@ each file in Word and save it again. Let Export give PDFs too.
 - By hand: open both PDFs and check chemistry and equations render.
 
 ## Done when
-- [ ] Export as PDF works from the Paper builder and from the chat paper card
-- [ ] Tests pass; frontend build, lint and tests pass
-- [ ] Committed: `T28: …`
+- [x] Export as PDF works from the Paper builder and from the chat paper card
+- [x] Tests pass; frontend build, lint and tests pass
+- [x] Committed: `T28: …`

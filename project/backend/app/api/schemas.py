@@ -309,6 +309,8 @@ class ExportCheckResponse(Schema):
 
 class ExportRequest(Schema):
     accept_unverified: bool = False
+    format: Literal["docx", "pdf"] = "docx"
+    """Word files, or the same files as PDFs (T28)."""
 
 
 class ExportResponse(Schema):

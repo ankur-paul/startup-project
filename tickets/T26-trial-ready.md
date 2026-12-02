@@ -8,7 +8,7 @@ the Teacher's account exists. Closes the pass and M6 (PLAN.md §10, §12; ASSUMP
 
 ## Scope / files
 Paths under `project/backend/`.
-- `Dockerfile.prod`: multi-stage, Pandoc installed, embedding model baked in, non-root user; runs the API or the
+- `Dockerfile.prod`: multi-stage, Pandoc and LibreOffice Writer + Math (PDF export, T28) installed, embedding model baked in, non-root user; runs the API or the
   worker by command.
 - Serve the built frontend from FastAPI (`StaticFiles` at `/`, API routes first) when `FRONTEND_DIST` is set, so
   API and app share one origin; `COOKIE_SECURE=true`, `ALLOWED_ORIGINS` set to the real origin.
