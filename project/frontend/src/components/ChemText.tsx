@@ -1,68 +1,15 @@
-import { memo } from 'react'
+import { memo, useDeferredValue } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 import 'katex/contrib/mhchem'
+import { prepareChem } from '@/lib/chem'
 import { cn } from '@/lib/utils'
-
-/**
- * Answers and Questions are Markdown where chemistry is written as bare `\ce{...}`
- * and maths as `$...$` (backend PLAN §6.3). remark-math only sees maths inside `$`,
- * so wrap every bare `\ce{}` (with balanced braces) in `$...$` first. A line that is
- * only a `\ce{}` equation gets its own line.
- */
-export function prepareChem(md: string): string {
-  let out = ''
-  let i = 0
-  let math: '' | '$' | '$$' = ''
-  let code = false
-  while (i < md.length) {
-    const ch = md[i]
-    if (ch === '\\' && md[i + 1] === '$') {
-      out += '\\$'
-      i += 2
-      continue
-    }
-    if (ch === '`' && !math) {
-      code = !code
-      out += ch
-      i++
-      continue
-    }
-    if (!code && ch === '$') {
-      const dbl = md[i + 1] === '$'
-      const tok = dbl ? '$$' : '$'
-      if (!math) math = tok
-      else if (math === tok) math = ''
-      out += tok
-      i += tok.length
-      continue
-    }
-    if (!code && !math && md.startsWith('\\ce{', i)) {
-      let depth = 0
-      let j = i + 3
-      for (; j < md.length; j++) {
-        if (md[j] === '{') depth++
-        else if (md[j] === '}' && --depth === 0) break
-      }
-      const expr = md.slice(i, j + 1)
-      const lineStart = md.lastIndexOf('\n', i - 1) + 1
-      const lineEnd = md.indexOf('\n', j)
-      const alone = md.slice(lineStart, i).trim() === '' && md.slice(j + 1, lineEnd === -1 ? undefined : lineEnd).trim() === ''
-      if (alone && lineStart > 0 && !/\n\s*\n$/.test(out)) out = out.replace(/[ \t]*\n([ \t]*)$/, '  \n$1')
-      out += `$${expr}$`
-      i = j + 1
-      continue
-    }
-    out += ch
-    i++
-  }
-  return out
-}
 
 const katexOptions = { throwOnError: false, strict: false, output: 'htmlAndMathml' as const }
 
+/** Markdown with `\ce{}` chemistry and `$...$` maths (see `prepareChem`). */
 export const ChemText = memo(function ChemText({
   children,
   className,
@@ -75,6 +22,8 @@ export const ChemText = memo(function ChemText({
   /** Render paragraphs as spans (for one-line previews inside buttons/links). */
   inline?: boolean
 }) {
+  // A streamed chat reply re-renders on every piece; let React skip pieces when it falls behind.
+  const md = useDeferredValue(children)
   return (
     <div className={cn('chem-text', compact && 'compact', className)}>
       <ReactMarkdown
@@ -86,7 +35,7 @@ export const ChemText = memo(function ChemText({
           ...(inline ? { p: ({ children }) => <span>{children} </span> } : {}),
         }}
       >
-        {prepareChem(children)}
+        {prepareChem(md)}
       </ReactMarkdown>
     </div>
   )

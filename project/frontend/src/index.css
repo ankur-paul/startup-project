@@ -182,7 +182,20 @@
   line-height: 1.5;
 }
 .chem-text.compact > * + * {
-  margin-top: 0.25em;
+  margin-top: 0.5em;
+}
+.chem-text li > ul,
+.chem-text li > ol,
+.chem-text li > p + p {
+  margin-top: 0.3em;
+}
+.chem-text blockquote {
+  border-left: 3px solid var(--border-strong);
+  padding-left: 0.8em;
+  color: var(--muted);
+}
+.chem-text hr {
+  border-color: var(--border);
 }
 
 /* Inline-preview HTML from the backend (Paper preview) */
