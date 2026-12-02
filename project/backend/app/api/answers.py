@@ -1,4 +1,4 @@
-"""Answers: edit, approve, revoke, undo, versions (`/answers`). T05.
+"""Answers: edit, approve, revoke, undo, versions, delete (`/answers`). T05.
 
 Routes carry their full path; main.py includes this router with no prefix. Every status change
 takes its `TeacherAction` from the session dependency and nothing else (PLAN.md §10). Each write
@@ -7,7 +7,7 @@ returns the updated `Answer`.
 
 import uuid
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
 from app.api import schemas, serializers
 from app.auth.deps import Bank, CurrentAction
@@ -49,3 +49,11 @@ async def unapprove(answer_id: uuid.UUID, bank: Bank, action: CurrentAction) -> 
 async def versions(answer_id: uuid.UUID, bank: Bank) -> list[schemas.AnswerVersionOut]:
     """Oldest first."""
     return await serializers.versions_out(bank.session, await bank.versions(answer_id))
+
+
+@router.delete("/answers/{answer_id}", status_code=204)
+async def delete_answer(answer_id: uuid.UUID, bank: Bank, action: CurrentAction) -> Response:
+    """For good, with its versions (A34). 409 `answer_exported` once it went out in an export."""
+    await bank.delete_answer(action, answer_id)
+    await bank.session.commit()
+    return Response(status_code=204)

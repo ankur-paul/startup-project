@@ -136,6 +136,13 @@ class SendMessageRequest(Schema):
 # --- questions and answers ---
 
 
+class Tags(Schema):
+    """`GET /tags`: the chapters and topics in use, sorted."""
+
+    chapters: list[str]
+    topics: list[str]
+
+
 class UpdateQuestionTagsRequest(Schema):
     """`PATCH /questions/:id`. Fields left out stay as they are."""
 
@@ -201,6 +208,7 @@ class ImportResultOut(Schema):
     id: uuid.UUID
     import_id: uuid.UUID
     filename: str
+    own_checked_work: bool  # the Import's checkbox: accepting it makes the Answer Verified
     question_md: str
     answer_md: str | None = None
     style_guess: AnswerStyle

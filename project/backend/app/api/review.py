@@ -105,7 +105,7 @@ async def _possible_duplicates(bank: TeacherBank) -> list[schemas.PossibleDuplic
 async def _import_results(bank: TeacherBank) -> list[schemas.ImportResultOut]:
     rows = (
         await bank.session.execute(
-            select(ImportResult, ImportJob.filename)
+            select(ImportResult, ImportJob.filename, ImportJob.own_checked_work)
             .join(ImportJob, ImportJob.id == ImportResult.import_job_id)
             .where(
                 ImportJob.teacher_id == bank.teacher_id,
@@ -119,12 +119,13 @@ async def _import_results(bank: TeacherBank) -> list[schemas.ImportResultOut]:
             id=result.id,
             import_id=result.import_job_id,
             filename=filename,
+            own_checked_work=own_checked_work,
             question_md=result.question_md,
             answer_md=result.answer_md,
             style_guess=result.style_guess,
             created_at=result.created_at,
         )
-        for result, filename in rows
+        for result, filename, own_checked_work in rows
     ]
 
 
