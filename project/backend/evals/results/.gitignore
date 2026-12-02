@@ -1,0 +1,2 @@
+# Dry runs with --fake and single-case runs (--only) are not results.
+*-fake*.json
