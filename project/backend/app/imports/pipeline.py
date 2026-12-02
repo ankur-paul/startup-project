@@ -4,7 +4,8 @@
 
 1. `detect_format`: the safety checks, then `own` or `other`.
 2. `store_own`: an own-format file goes straight into the bank with the file's status.
-3. `extract_other`: any other file. A placeholder until T16 (AI extraction).
+3. `extract_other`: any other file. The AI pulls out Questions and Answers, which wait in Review
+   as `import_result`s (T16); accepting one adds it and dedupes it then (`app/api/imports.py`).
 4. `dedupe`: merges exact duplicates and sends near duplicates to Review (T15).
 5. `write_summary`: `{questionsAdded, possibleDuplicates, needsReview, unreadable}`.
 
@@ -19,8 +20,10 @@ import re
 import shutil
 import uuid
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import anthropic
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.uploads import sniff_image
@@ -29,16 +32,18 @@ from app.bank.dedupe import dedupe_question
 from app.bank.models import DuplicateOrigin, QuestionOrigin, Upload
 from app.bank.service import TeacherBank
 from app.errors import AppError
-from app.imports.models import ImportFormat, ImportJob, ImportState
-from app.imports.own_format import ParsedItem, is_own_format, read_own
+from app.imports.extract import extract, split_chunks
+from app.imports.models import ImportFormat, ImportJob, ImportResult, ImportState
+from app.imports.own_format import ParsedItem, SaveImage, docx_to_markdown, is_own_format, read_own
 from app.imports.safety import check_docx
+from app.papers.chem import pandoc_to_ce
 from app.storage import file_url, storage_path
 
 log = logging.getLogger("app.imports")
 
 AREA = "imports"
-OTHER_NOT_YET = "Only our own format is supported yet"
 SOMETHING_WRONG = "Something went wrong while reading this file. Please try again."
+AI_UNAVAILABLE = "We couldn't reach the AI to read this file. Please try again in a few minutes."
 
 
 @dataclass
@@ -65,6 +70,9 @@ async def run_import(session: AsyncSession, job_id: uuid.UUID) -> None:
             path.unlink(missing_ok=True)
         if isinstance(exc, AppError):
             reason = exc.message
+        elif isinstance(exc, anthropic.APIError):
+            log.warning("import %s: model call failed: %s", job_id, exc)
+            reason = AI_UNAVAILABLE
         else:
             log.exception("import %s failed", job_id)
             reason = SOMETHING_WRONG
@@ -77,7 +85,7 @@ async def _steps(session: AsyncSession, job: ImportJob, saved: list[Path]) -> Ou
     if await detect_format(session, job) == ImportFormat.own:
         outcome = Outcome(question_ids=await store_own(session, job, saved))
     else:
-        outcome = await extract_other(session, job)
+        outcome = await extract_other(session, job, saved)
     if outcome.question_ids:
         outcome.question_ids, outcome.possible_duplicates = await dedupe(
             session, job, outcome.question_ids
@@ -115,22 +123,7 @@ async def store_own(session: AsyncSession, job: ImportJob, saved: list[Path]) ->
     marked the file as their own checked work, else Unverified (PLAN.md §5, A23). Images go to
     `uploads/`; `saved` collects their paths so a failed Import can remove them."""
     images: list[Upload] = []
-
-    def save_image(path: Path) -> str | None:
-        with path.open("rb") as f:
-            kind = sniff_image(f.read(16))
-        if kind is None:
-            return None  # not a picture we can show (an EMF drawing, say): keep its alt text
-        mime, ext = kind
-        name = f"{uuid.uuid4()}.{ext}"
-        dest = storage_path("uploads", name)
-        shutil.copyfile(path, dest)
-        saved.append(dest)
-        images.append(
-            Upload(teacher_id=job.teacher_id, path=name, mime=mime, size=dest.stat().st_size)
-        )
-        return file_url("uploads", name)
-
+    save_image = _image_saver(job, saved, images)
     items: list[ParsedItem] = await asyncio.to_thread(read_own, stored_file(job), save_image)
     session.add_all(images)
 
@@ -147,13 +140,58 @@ async def store_own(session: AsyncSession, job: ImportJob, saved: list[Path]) ->
     return question_ids
 
 
+def _image_saver(job: ImportJob, saved: list[Path], images: list[Upload]) -> SaveImage:
+    """A `SaveImage` that copies each picture Pandoc extracts to `uploads/`, as an `Upload` row of
+    the Teacher's (added to `images`; the caller adds them to the session)."""
+
+    def save_image(path: Path) -> str | None:
+        with path.open("rb") as f:
+            kind = sniff_image(f.read(16))
+        if kind is None:
+            return None  # not a picture we can show (an EMF drawing, say): keep its alt text
+        mime, ext = kind
+        name = f"{uuid.uuid4()}.{ext}"
+        dest = storage_path("uploads", name)
+        shutil.copyfile(path, dest)
+        saved.append(dest)
+        images.append(
+            Upload(teacher_id=job.teacher_id, path=name, mime=mime, size=dest.stat().st_size)
+        )
+        return file_url("uploads", name)
+
+    return save_image
+
+
 # --- 3. other formats -----------------------------------------------------------------------------
 
 
-async def extract_other(session: AsyncSession, job: ImportJob) -> Outcome:
-    """Placeholder until T16, which has the AI extract `import_result`s for Review."""
-    fail(job, OTHER_NOT_YET)
-    return Outcome(unreadable=1)
+async def extract_other(session: AsyncSession, job: ImportJob, saved: list[Path]) -> Outcome:
+    """The file as Markdown (pictures to `uploads/`, formulas as `\\ce{}`), cut into chunks; the AI
+    pulls the Questions and Answers out of each, and they wait in Review as `pending`
+    `import_result`s. Nothing goes into the bank until the Teacher accepts one."""
+    images: list[Upload] = []
+    save_image = _image_saver(job, saved, images)
+    md = await asyncio.to_thread(docx_to_markdown, stored_file(job), save_image)
+    session.add_all(images)
+
+    items = []
+    for chunk in split_chunks(pandoc_to_ce(md)):
+        items.extend((await extract(session, chunk)).items)
+    # Review lists results oldest first; a microsecond apart, they keep the file's order.
+    start = datetime.now(UTC)
+    results = [
+        ImportResult(
+            import_job_id=job.id,
+            question_md=item.question_md,
+            answer_md=item.answer_md,
+            style_guess=item.style_guess,
+            created_at=start + timedelta(microseconds=n),
+        )
+        for n, item in enumerate(items)
+    ]
+    session.add_all(results)
+    await session.flush()
+    return Outcome(needs_review=len(results))
 
 
 # --- 4. dedupe ------------------------------------------------------------------------------------

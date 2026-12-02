@@ -1,5 +1,5 @@
 # T16 — Import other formats with AI extraction
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** T06, T15 · **Branch:** t16-import-other-format
 
 ## Goal

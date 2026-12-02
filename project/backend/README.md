@@ -42,6 +42,9 @@ rolled back afterwards, and `client`, an `httpx.AsyncClient` on the app using th
 To run tests from your machine instead, `uv sync` and set `TEST_DATABASE_URL` to the compose database
 (`postgresql+asyncpg://copilot:copilot@localhost:5432/copilot_test`, the default).
 
+Two kinds of test are left out of the default run: `pytest -m slow` loads the real embedding model, and
+`pytest -m eval` calls the real Anthropic API (it needs `ANTHROPIC_API_KEY` and costs money).
+
 Lint and format: `uv run ruff check . && uv run ruff format .`
 
 ## Command line
