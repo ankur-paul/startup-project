@@ -3,8 +3,9 @@
 `run_turn(ctx)` loads the conversation (the Teacher's new message is already saved), runs
 `client.beta.messages.tool_runner(..., stream=True)` and, for each model reply:
 
-- puts a `TextDeltaEvent` on `ctx.events` for every text delta, and a `StatusEvent` when a call
-  to one of our tools starts (the tools themselves send the domain events);
+- puts a `TextDeltaEvent` on `ctx.events` for every text delta (with `TEXT_SEPARATOR` before text
+  that follows another block), and a `StatusEvent` when a call to one of our tools starts (the tools
+  themselves send the domain events);
 - logs the call to `llm_call` (`purpose="chat"`);
 - appends the reply's content blocks unchanged, then the tool results when tools ran;
 - commits, so a turn that fails later keeps the replies before it.
@@ -59,13 +60,17 @@ TOOL_STATUS = {
     "add_draft_answer": WRITING,
     "revise_draft_answer": WRITING,
     "web_search": SEARCHING_WEB,
-    "code_execution": SEARCHING_WEB,
 }
 """The status line shown while a tool call (ours or the server's) streams in. Others show none.
 
-`code_execution` is web search's own filtering step: we don't declare code execution, but
-`web_search_20260209` runs code on the server that searches and filters the results.
+Web search is called directly, never from code (`web_search_tool`), so there is no code execution
+step to show.
 """
+
+TEXT_SEPARATOR = "\n\n"
+"""Sent before text that follows a tool call, thinking or an earlier reply in the same turn, so
+"I'll check your bank." and "Found it." don't run together. Text blocks next to each other (a reply
+split by citations) join as they are."""
 
 SITES_NOTE_PREFIX = "The Teacher's preferred websites:"
 
@@ -101,11 +106,17 @@ def request_params() -> dict[str, Any]:
 
 
 def web_search_tool() -> dict[str, Any]:
-    """The server's web search, limited to `WEB_SEARCH_MAX_USES` searches per request (§6.6)."""
+    """The server's web search, limited to `WEB_SEARCH_MAX_USES` searches per turn (§6.6).
+
+    `allowed_callers: ["direct"]` turns off dynamic filtering. Without it the API gives the model a
+    code execution sandbox that can write files to the Files API, which the app never shows, and
+    the model then tells the Teacher it attached them (ASSUMPTIONS.md A31).
+    """
     return {
         "type": "web_search_20260209",
         "name": "web_search",
         "max_uses": get_settings().WEB_SEARCH_MAX_USES,
+        "allowed_callers": ["direct"],
     }
 
 
@@ -190,17 +201,22 @@ async def run_turn(ctx: TurnContext) -> None:
             thread=False,
         )
         start = time.perf_counter()
+        sent_text = False  # any text sent in this turn yet
+        gap = False  # a new reply, or a block other than text, since the last text sent
         async for stream in runner:
+            gap = True
             async for event in stream:
                 if event.type == "content_block_delta" and event.delta.type == "text_delta":
+                    if sent_text and gap:
+                        await _emit(ctx, TextDeltaEvent(text=TEXT_SEPARATOR))
+                    sent_text, gap = True, False
                     await _emit(ctx, TextDeltaEvent(text=event.delta.text))
-                elif event.type == "content_block_start" and event.content_block.type in (
-                    "tool_use",
-                    "server_tool_use",
-                ):
-                    status = TOOL_STATUS.get(event.content_block.name)
-                    if status is not None:
-                        await _emit(ctx, StatusEvent(text=status))
+                elif event.type == "content_block_start" and event.content_block.type != "text":
+                    gap = True
+                    if event.content_block.type in ("tool_use", "server_tool_use"):
+                        status = TOOL_STATUS.get(event.content_block.name)
+                        if status is not None:
+                            await _emit(ctx, StatusEvent(text=status))
             message = await stream.get_final_message()
             duration_ms = round((time.perf_counter() - start) * 1000)
             await llm.log_call(session, PURPOSE, message, duration_ms)

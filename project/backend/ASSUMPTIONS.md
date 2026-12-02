@@ -139,3 +139,28 @@ So:
 picking Same or Different, the chat no longer ends on the `propose_match` result, and a `system` note there would
 make the API reject every later request in that chat. So `POST /match-decisions` answers 409 `match_out_of_date`
 and changes nothing; the candidate stays pending.
+
+## Pass 7: chat review fixes, T27 (proposed 2026-12-02, not yet approved)
+
+**A31. Web search is called directly, with no code execution.** `web_search_20260209` defaults to
+`allowed_callers: ["code_execution_20260120"]` (dynamic filtering): the API gives the model a code execution
+sandbox for the request, and anything the model copies to `$OUTPUT_DIR` there goes to the Anthropic Files API. Asked
+for "two PDFs", the model wrote them with reportlab and told the Teacher they were attached, but the app never shows
+those files. We set `allowed_callers: ["direct"]`, which turns dynamic filtering off, so the model has no sandbox and
+can't make files. Same tool version and search price ($10 per 1,000 searches). The cost: every search's full results
+go into the context instead of the filtered part, so a turn that searches uses more input tokens, and those results
+stay in the chat's history (cached on later requests). `max_uses` now counts every search in the turn. Changes PLAN.md
+§6.1's web search tool. The Teacher's files are a Paper's Word export; the system prompt says so.
+
+**A32. One chat runs one turn at a time.** A message or chat Match decision sent while a turn is running in that chat
+gets 409 `turn_running`. Two turns writing one history would interleave tool calls and results, which the API then
+rejects on every later request. The check lives in the API process, which is enough while the API is one uvicorn
+process; more processes would need a database lock.
+
+**A33. A stored chat is rebuilt from its history for display.** `GET /conversations/{id}` returns the Teacher's
+messages (`user`) and, for each, one `assistant` message with everything until the Teacher's next message, as the
+chat shows it live. Each `assistant` message has `events` (`{"type": <SSE event name>, ...data}`) rebuilt from the
+stored tool calls, with Questions, Answers and Papers as they are now; nothing extra is stored. A turn that left
+nothing (a refusal or a failed call) shows a "no reply was saved" error; a cut-off reply shows the cut-off error. The
+contract in `../frontend/PLAN.md` §8 gains `events`.
+

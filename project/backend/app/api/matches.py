@@ -51,6 +51,38 @@ def different_note(new_id: uuid.UUID, candidate_id: uuid.UUID) -> str:
     )
 
 
+async def _decide(
+    body: schemas.MatchDecisionRequest,
+    bank: TeacherBank,
+    action: TeacherAction,
+    conversation_id: uuid.UUID,
+) -> tuple[str | None, list[schemas.Answer]]:
+    """Record a chat decision. Same returns the fixed reply and the Verified Answers to stream;
+    Different returns no reply: a new turn answers."""
+    session = bank.session
+    new_id, candidate_id = body.new_question_id, body.candidate_question_id
+    if body.decision == "different":
+        await bank.mark_different(action, new_id, candidate_id)
+        await history.append(
+            session, conversation_id, MessageRole.system, different_note(new_id, candidate_id)
+        )
+        await session.commit()
+        return None, []
+
+    question = await bank.merge_question(action, new_id, candidate_id)
+    out = await serializers.question_out(session, question)
+    verified = [a for a in out.answers if a.status == VerificationStatus.verified]
+    reply = same_reply(len(verified))
+    await history.append(
+        session, conversation_id, MessageRole.system, same_note(new_id, candidate_id)
+    )
+    await history.append(
+        session, conversation_id, MessageRole.assistant, [{"type": "text", "text": reply}]
+    )
+    await session.commit()
+    return reply, verified
+
+
 def same_reply(verified: int) -> str:
     if verified == 0:
         return SAME_REPLY_NONE
@@ -107,30 +139,17 @@ async def _decide_in_chat(
         raise AppError(422, "validation_error", NEEDS_CONVERSATION)
     conversation_id = body.conversation_id
     await _chat_waiting_for_decision(bank, conversation_id)
-    session = bank.session
-    new_id, candidate_id = body.new_question_id, body.candidate_question_id
-
-    if body.decision == "different":
-        await bank.mark_different(action, new_id, candidate_id)
-        await history.append(
-            session, conversation_id, MessageRole.system, different_note(new_id, candidate_id)
-        )
-        await session.commit()
+    conversations.claim_turn(conversation_id)  # 409 while a turn in this chat is running
+    try:
+        reply, verified = await _decide(body, bank, action, conversation_id)
+    except BaseException:
+        conversations.release_turn(conversation_id)
+        raise
+    if reply is None:
         return conversations.stream(
             conversations.start_turn(bank.teacher_id, conversation_id, runner.run_after_decision)
         )
-
-    question = await bank.merge_question(action, new_id, candidate_id)
-    out = await serializers.question_out(session, question)
-    verified = [a for a in out.answers if a.status == VerificationStatus.verified]
-    reply = same_reply(len(verified))
-    await history.append(
-        session, conversation_id, MessageRole.system, same_note(new_id, candidate_id)
-    )
-    await history.append(
-        session, conversation_id, MessageRole.assistant, [{"type": "text", "text": reply}]
-    )
-    await session.commit()
+    conversations.release_turn(conversation_id)
 
     events: asyncio.Queue[ChatEvent] = asyncio.Queue()
     for event in (

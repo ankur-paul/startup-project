@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.events import ChatEvent, PaperCreatedEvent, PaperSummary
 from app.agent.runner import TurnContext
-from app.agent.tools import make_tools
+from app.agent.tools import PAPER_CREATED_NOTE, make_tools
 from app.bank.actions import TeacherAction
 from app.bank.models import (
     Answer,
@@ -103,6 +103,7 @@ async def test_build_paper_creates_the_paper_in_order_and_sends_one_summary(
         "verified": 1,
         "unverified": 1,
         "missing": 2,
+        "note": PAPER_CREATED_NOTE,
     }
 
 

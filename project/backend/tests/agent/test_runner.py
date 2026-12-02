@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent import history, runner
-from app.agent.events import ChatEvent
+from app.agent.events import ChatEvent, TextDeltaEvent
 from app.agent.models import Conversation, LlmCall, MessageRole
 from app.bank.models import Teacher
 from tests.fixtures.llm import FakeAnthropic, reply, tool_use
@@ -171,3 +171,43 @@ async def test_each_call_is_logged(
     assert (calls[0].input_tokens, calls[0].output_tokens) == (120, 7)
     assert calls[0].cache_read_input_tokens == 90
     assert calls[0].stop_reason == "end_turn"
+
+
+async def test_later_replies_in_a_turn_are_separated(
+    db_session: AsyncSession,
+    teacher: Teacher,
+    conversation: Conversation,
+    fake_anthropic: FakeAnthropic,
+) -> None:
+    fake_anthropic.queue(
+        reply("Let me check your bank.", tool_use("search_bank", {"query": "SN1"})),
+        reply(THINKING, "Nothing like it yet."),
+    )
+
+    events = await turn(db_session, teacher, conversation, "SN1?")
+
+    text = "".join(e.text for e in events if isinstance(e, TextDeltaEvent))
+    assert text == "Let me check your bank.\n\nNothing like it yet."
+
+
+async def test_a_note_left_by_a_refused_turn_is_not_sent_before_the_next_message(
+    db_session: AsyncSession,
+    teacher: Teacher,
+    conversation: Conversation,
+    fake_anthropic: FakeAnthropic,
+) -> None:
+    # The API takes a system message only last or before an assistant turn: [user, system, user]
+    # would fail every later request in this chat.
+    teacher.preferred_sites = ["chem.libretexts.org"]
+    await db_session.flush()
+    fake_anthropic.queue(reply("I", stop_reason="refusal"), reply("Sure."))
+
+    await turn(db_session, teacher, conversation, "First")
+    await turn(db_session, teacher, conversation, "Second")
+
+    note = runner.sites_note(["chem.libretexts.org"])
+    assert fake_anthropic.requests[1]["messages"] == [
+        user_text("First"),
+        user_text("Second"),
+        {"role": "system", "content": note},  # sent again, where the API takes it
+    ]
