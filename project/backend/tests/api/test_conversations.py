@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent import history
 from app.agent.models import Conversation, MessageRole
+from app.api import conversations
 from app.auth.session import COOKIE_NAME, make_session_token
 from app.bank.models import Teacher
 from app.config import get_settings
@@ -183,3 +184,64 @@ async def test_unknown_or_other_teachers_conversation_is_404(
             f"/conversations/{conversation_id}/messages", json={"text": "Hi"}
         )
         assert response.status_code == 404
+
+
+async def test_a_blank_message_is_refused_and_not_stored(
+    auth_client: httpx.AsyncClient, db_session: AsyncSession, conversation: Conversation
+) -> None:
+    # A blank text block is rejected by the API, so storing one would break the chat for good.
+    response = await auth_client.post(
+        f"/conversations/{conversation.id}/messages", json={"text": "  \n "}
+    )
+
+    assert response.status_code == 422
+    assert await history.load(db_session, conversation.id) == []
+
+
+async def test_the_title_is_the_first_message_on_one_line(
+    auth_client: httpx.AsyncClient,
+    conversation: Conversation,
+    turn_sessions: TurnSessions,
+    fake_anthropic: FakeAnthropic,
+) -> None:
+    fake_anthropic.queue(reply("OK"))
+
+    await auth_client.post(
+        f"/conversations/{conversation.id}/messages",
+        json={"text": "  Make a paper\n\non aldehydes  "},
+    )
+    await turn_sessions.wait()
+
+    body = (await auth_client.get(f"/conversations/{conversation.id}")).json()
+    assert body["title"] == "Make a paper on aldehydes"
+
+
+async def test_a_message_while_a_turn_runs_is_refused(
+    auth_client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    conversation: Conversation,
+    turn_sessions: TurnSessions,
+    fake_anthropic: FakeAnthropic,
+) -> None:
+    # Two turns writing one history would interleave tool calls and results and break the chat.
+    conversations.claim_turn(conversation.id)
+    try:
+        response = await auth_client.post(
+            f"/conversations/{conversation.id}/messages", json={"text": "Again"}
+        )
+    finally:
+        conversations.release_turn(conversation.id)
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "turn_running"
+    assert await history.load(db_session, conversation.id) == []
+
+    # Once the turn has ended the chat takes messages again.
+    fake_anthropic.queue(reply("One."), reply("Two."))
+    for text in ("First", "Second"):
+        response = await auth_client.post(
+            f"/conversations/{conversation.id}/messages", json={"text": text}
+        )
+        await turn_sessions.wait()
+        assert response.status_code == 200
+    assert conversation.id not in conversations.busy_conversations

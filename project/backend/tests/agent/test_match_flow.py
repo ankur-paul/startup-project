@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agent import history
 from app.agent.models import Conversation
 from app.agent.tools import MATCH_PROPOSED
-from app.api import matches
+from app.api import conversations, matches
 from app.bank.actions import TeacherAction
 from app.bank.models import (
     Answer,
@@ -225,5 +225,23 @@ async def test_a_decision_after_the_chat_moved_on_is_refused(
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "match_out_of_date"
+    new = await db_session.get(Question, new_id)
+    assert new is not None and new.merged_into_id is None
+
+
+async def test_a_decision_while_a_turn_runs_is_refused(
+    auth_client, db_session: AsyncSession, conversation, turn_sessions, fake_anthropic, stored
+) -> None:
+    _, new_id = await ask_reworded(auth_client, conversation, turn_sessions, fake_anthropic, stored)
+    conversations.claim_turn(conversation.id)
+    try:
+        response = await auth_client.post(
+            "/match-decisions", json=decision(new_id, stored, "same", conversation)
+        )
+    finally:
+        conversations.release_turn(conversation.id)
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "turn_running"
     new = await db_session.get(Question, new_id)
     assert new is not None and new.merged_into_id is None

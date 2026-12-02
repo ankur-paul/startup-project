@@ -133,7 +133,7 @@ Things that must **never** happen. Write a test for each:
 1. `POST /conversations/:id/messages` saves the Teacher's message and opens an SSE response.
 2. `agent/runner.py` loads the conversation's stored content blocks, adds the new user message, and starts the Tool Runner with streaming on:
    - `model="claude-opus-5-5"`, `thinking={"type": "adaptive"}`, and `output_config={"effort": settings.EFFORT}`. Set effort explicitly: Opus 5.5 defaults to `medium`. Effort is `medium`, chosen with the eval (§11, §13).
-   - `tools=[...agent tools..., {"type": "web_search_20260209", "name": "web_search", "max_uses": 5}]`
+   - `tools=[...agent tools..., {"type": "web_search_20260209", "name": "web_search", "max_uses": 5, "allowed_callers": ["direct"]}]`: direct calls only, so the model gets no code execution sandbox that could make files (ASSUMPTIONS.md A31)
    - `stream=True`, which yields one stream per model turn. Text deltas become `text_delta` events. Our own tool functions send domain events (`question_saved`, `answer`, `match_candidate`, `paper_created`, `approval_requested`) through a per-turn event queue that the SSE response reads from.
 3. After each model turn, append `stream.get_final_message()` content **unchanged** to `message`. Then append the tool results from `runner.generate_tool_call_response()` (when not `None`).
 4. Check `stop_reason`. On `refusal`, send an `error` event with a plain message. On `max_tokens`, send the partial text and an error.
