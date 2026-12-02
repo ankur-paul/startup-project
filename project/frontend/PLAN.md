@@ -375,8 +375,11 @@ interface Settings { preferredSites: string[] }
 // chat
 interface ConversationSummary { id: string; title?: string; createdAt: string }  // GET /conversations, POST /conversations
 interface Conversation extends ConversationSummary {                             // GET /conversations/:id
-  messages: { id: string; role: "user" | "assistant"; text: string; createdAt: string }[];
+  // One `assistant` message per turn. `events`: what the turn showed live, rebuilt from the stored tool calls
+  // (backend A33), each `{ type: <chat stream event name>, ...its data }`; empty for the Teacher's messages.
+  messages: { id: string; role: "user" | "assistant"; text: string; createdAt: string; events: ChatEvent[] }[];
 }
+// POST /conversations/:id/messages and chat Match decisions: 409 `turn_running` while that chat's turn runs (A32)
 interface SendMessageRequest { text: string }
 
 // questions and answers

@@ -164,7 +164,6 @@ stored tool calls, with Questions, Answers and Papers as they are now; nothing e
 nothing (a refusal or a failed call) shows a "no reply was saved" error; a cut-off reply shows the cut-off error. The
 contract in `../frontend/PLAN.md` §8 gains `events`.
 
-
 **A34. Deleting an Answer removes it for good, unless it went out to students.** `DELETE /answers/:id` (204) deletes
 the Answer row; its versions and verification events go with it (`ON DELETE CASCADE`). It's refused with 409
 `answer_exported` when any `paper_export` lists the Answer, or it's Used Unreviewed: `paper_export` is the record of

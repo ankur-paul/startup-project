@@ -1,5 +1,5 @@
 # T27 — Review pass: chat bugs from the first real use
-**Status:** IN PROGRESS
+**Status:** DONE
 **Prereqs:** — · **Branch:** t27-review-fixes
 
 ## Goal
@@ -19,6 +19,21 @@ Plus whatever the review finds in the chat page, the agent and the other pages.
 ## Details
 - Parallel review agents each own a slice and work in their own worktree off this branch; their branches merge
   back here.
+- Done as built: a read-only review found the non-chat pages were coded against an early draft of the §8 contract
+  (the MSW mocks hid it), so Papers, the Paper builder, Import and Change password failed against the real API.
+  Fixed in this ticket, beyond the three reported bugs:
+  - Frontend: `api.ts`/`types.ts` follow §8; `/files` proxied in dev; mocks are opt-in (`VITE_USE_MOCKS=true`);
+    Paper builder saves in order and export waits for the save; version history order; Preview list markers.
+  - Chat (`src/lib/chat.ts`, `chatStore.ts`): Chat reopens the last chat; a reply keeps streaming while you're on
+    another page; Download on the paper card (shares `useExportPaper` with the builder); Retry only when the request
+    never reached the server.
+  - Backend: web search with `allowed_callers: ["direct"]`, so no sandbox and no files (A31); one turn at a time
+    per chat (A32); chats replay their cards from stored tool calls (A33); `GET /tags`, `status=none`,
+    `DELETE /answers/:id` (refused once exported, A34), `ownCheckedWork` on import results; `/files` checks the
+    owner (A35); reaction arrows with conditions, `\Delta` and `\ce` inside `$…$` render in Word and Preview.
+- Left for later: the agent eval wasn't rerun after the prompt change (it costs money). Old chat `8e07807d` still
+  holds stored code execution blocks; whether the API accepts them now that code execution is off is unchecked.
+  Word export reads `/files/uploads/<name>` in an Answer from disk without the owner check (needs a guessed name).
 
 ## Tests
 - Frontend: unit tests for the SSE reader, `prepareChem` and the chat event reducer.
@@ -26,7 +41,7 @@ Plus whatever the review finds in the chat page, the agent and the other pages.
 - By hand in the browser: send a question, leave the chat and come back, ask for a paper as PDFs.
 
 ## Done when
-- [ ] The three reported bugs are fixed and checked in the browser
-- [ ] Review findings fixed or listed under Details as left for later
-- [ ] Backend tests, frontend build and lint pass
-- [ ] Committed: `T27: …`
+- [x] The three reported bugs are fixed and checked in the browser
+- [x] Review findings fixed or listed under Details as left for later
+- [x] Backend tests, frontend build and lint pass
+- [x] Committed: `T27: …`
