@@ -74,6 +74,21 @@ async def test_pending_import_results_are_listed_with_their_file(
     assert result["id"] == str(pending.id)
     assert (result["importId"], result["filename"]) == (str(job.id), "a.docx")
     assert (result["questionMd"], result["styleGuess"]) == ("Q?", "short")
+    assert result["ownCheckedWork"] is False
+
+
+async def test_import_results_carry_the_files_own_checked_work(
+    auth_client, db_session, teacher, export_storage, tmp_path
+):
+    job = await queue_import(db_session, teacher.id, own_docx(tmp_path / "a.docx", ITEMS), True)
+    db_session.add(
+        ImportResult(import_job_id=job.id, question_md="Q?", style_guess=AnswerStyle.short)
+    )
+    await db_session.flush()
+
+    [result] = (await auth_client.get("/review")).json()["importResults"]
+
+    assert result["ownCheckedWork"] is True
 
 
 # --- the ticket's Check: import twice, then a reworded copy ---

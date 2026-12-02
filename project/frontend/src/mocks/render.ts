@@ -2,7 +2,8 @@
 // enough for the Preview modal and the downloaded mock files. The real backend
 // produces this HTML (and the .docx files) itself.
 import type { Paper } from '@/lib/types'
-import { db, findAnswerFor, getQuestion } from './db'
+import { styleLabel } from '@/lib/utils'
+import { findAnswerFor, getQuestion } from './db'
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
@@ -94,27 +95,33 @@ export function mdToHtml(md: string) {
   return out.join('')
 }
 
+const block = (style: string, html: string) => `<div data-custom-style="${style}">\n${html}\n</div>`
+
+/** Like the backend's preview: one `data-custom-style` block per Question, Answer Style and Answer. */
 export function renderPaper(p: Paper, withAnswers: boolean) {
-  const qs = p.items
+  let n = 0
+  return p.items
     .map((it) => {
       const q = getQuestion(it.questionId)
       if (!q) return ''
-      const a = findAnswerFor(q, it.answerStyle, it.customStyleName)
-      const answer = withAnswers
-        ? `<div class="answer"><div class="answer-label">Answer</div>${a ? mdToHtml(a.body) : '<p><i>No answer yet</i></p>'}</div>`
-        : ''
-      return `<li>${mdToHtml(q.body)}${answer}</li>`
+      n++
+      const body = mdToHtml(q.body)
+      const out = [block('CC Question', body.startsWith('<p>') ? body.replace('<p>', `<p>${n}. `) : `<p>${n}.</p>${body}`)]
+      const a = withAnswers && findAnswerFor(q, it.answerStyle, it.customStyleName)
+      if (a) {
+        const label = it.answerStyle === 'custom' ? `Custom: ${it.customStyleName}` : styleLabel(it.answerStyle)
+        out.push(block('CC Answer Style', `<p>Answer (${esc(label)})</p>`), block('CC Answer', mdToHtml(a.body)))
+      }
+      return out.join('\n')
     })
-    .join('')
-  return `<h1>${esc(p.title)}${withAnswers ? ' — Answer Key' : ''}</h1>
-<div class="doc-meta">${esc(db.teacher.name)}'s Chemistry Classes · ${p.items.length} Questions</div>
-<ol class="questions">${qs}</ol>`
+    .join('\n')
 }
 
-export function wordFile(title: string, bodyHtml: string) {
+export function wordFile(title: string, subtitle: string, bodyHtml: string) {
   return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">
 <head><meta charset="utf-8"><title>${esc(title)}</title>
-<style>body{font-family:Georgia,serif;line-height:1.5;margin:2cm}h1{text-align:center;font-size:18pt}.doc-meta{text-align:center;color:#555}
-.answer{margin:.3em 0 1em 1em;border-left:2px solid #ccc;padding-left:.8em}.answer-label{font:9pt Arial;color:#777;text-transform:uppercase}</style>
-</head><body>${bodyHtml}</body></html>`
+<style>body{font-family:Georgia,serif;line-height:1.5;margin:2cm}h1{text-align:center;font-size:18pt}.sub{text-align:center;color:#555}
+[data-custom-style="CC Question"]{margin-top:1em}[data-custom-style="CC Answer Style"]{font:9pt Arial;color:#777;text-transform:uppercase}
+[data-custom-style="CC Answer"]{margin-left:1em;border-left:2px solid #ccc;padding-left:.8em}</style>
+</head><body><h1>${esc(title)}</h1><p class="sub">${esc(subtitle)}</p>${bodyHtml}</body></html>`
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ArrowLeft, ChevronRight, PenLine, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
 import { invalidateBank, keys, queryClient, usePapers, useQuestion } from '@/lib/queries'
@@ -24,6 +24,7 @@ export function QuestionPage() {
   const [params, setParams] = useSearchParams()
   const q = useQuestion(id)
   const navigate = useNavigate()
+  const bankHref = useBankHref()
   const toast = useToast()
   const [creating, setCreating] = useState<NewAnswer | null>(null)
   const [drafting, setDrafting] = useState(false)
@@ -217,7 +218,7 @@ export function QuestionPage() {
                   await api.deleteQuestion(question.id)
                   invalidateBank()
                   toast({ message: 'Question deleted' })
-                  navigate('/bank')
+                  navigate(bankHref)
                 } catch (e) {
                   toast({ message: e instanceof ApiError ? e.message : 'Could not delete.', tone: 'error' })
                 }
@@ -243,9 +244,16 @@ export function QuestionPage() {
   )
 }
 
+/** Back to the Bank as the Teacher left it: the Bank passes its search and filters as link state. */
+function useBankHref() {
+  const state = useLocation().state as { bankSearch?: string } | null
+  return state?.bankSearch ? `/bank?${state.bankSearch}` : '/bank'
+}
+
 function BackLink() {
+  const bankHref = useBankHref()
   return (
-    <Link to="/bank" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
+    <Link to={bankHref} className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
       <ArrowLeft className="size-4" /> Bank
     </Link>
   )
@@ -330,9 +338,10 @@ function Expander({ label, count, children }: { label: string; count: number; ch
 
 function QuestionLink({ id }: { id: string }) {
   const { data } = useQuestion(id)
+  const { state } = useLocation() // keeps the Back link pointing at the same Bank search
   return (
     <li>
-      <Link to={`/bank/questions/${id}`} className="text-sm text-accent hover:underline">
+      <Link to={`/bank/questions/${id}`} state={state} className="text-sm text-accent hover:underline">
         {data ? <ChemText inline compact className="inline font-sans text-sm">{data.body}</ChemText> : '…'}
       </Link>
     </li>

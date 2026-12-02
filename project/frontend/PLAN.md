@@ -326,12 +326,14 @@ interface Paper { id: string; title: string; items: PaperItem[]; updatedAt: stri
 | `POST /auth/password` | `{ currentPassword, newPassword }`: change password (400 `bad_password` when the current one is wrong) |
 | `GET /conversations`, `POST /conversations`, `GET /conversations/:id` | Chat history |
 | `POST /conversations/:id/messages` | Send a message; the response is an **SSE stream** (events below) |
-| `GET /questions?q=&status=&chapter=&topic=&style=` | Bank search and filters |
+| `GET /questions?q=&status=&chapter=&topic=&style=` | Bank search and filters. `status` is a `VerificationStatus`, or `none`: Questions with no Answer |
+| `GET /tags` | `{ chapters: string[], topics: string[] }`: the options for the Bank filters |
 | `GET /questions/:id`, `DELETE /questions/:id`, `PATCH /questions/:id` (tags) | Question detail |
 | `POST /questions/:id/answers` | `{ style, customStyleName?, body, approve? }` written by the Teacher, or `{ style, customStyleName?, draft: true }` for an AI draft |
 | `PUT /answers/:id` | `{ body, approve: boolean }`: Save & Approve vs Save as Unverified |
 | `POST /answers/:id/approve`, `POST /answers/:id/revoke` | Explicit Teacher actions only |
 | `POST /answers/:id/unapprove` | The Undo after Approve |
+| `DELETE /answers/:id` | Delete an Answer; `204` |
 | `GET /answers/:id/versions` | Version history |
 | `POST /match-decisions` | `{ newQuestionId, candidateQuestionId, decision: "same" \| "different", conversationId? }`. From a chat MatchPrompt, send `conversationId`: the reply is an **SSE stream** like a message's |
 | `GET /review` | `{ answersToCheck, possibleDuplicates, importResults }`, each a list |
@@ -373,8 +375,11 @@ interface Settings { preferredSites: string[] }
 // chat
 interface ConversationSummary { id: string; title?: string; createdAt: string }  // GET /conversations, POST /conversations
 interface Conversation extends ConversationSummary {                             // GET /conversations/:id
-  messages: { id: string; role: "user" | "assistant"; text: string; createdAt: string }[];
+  // One `assistant` message per turn. `events`: what the turn showed live, rebuilt from the stored tool calls
+  // (backend A33), each `{ type: <chat stream event name>, ...its data }`; empty for the Teacher's messages.
+  messages: { id: string; role: "user" | "assistant"; text: string; createdAt: string; events: ChatEvent[] }[];
 }
+// POST /conversations/:id/messages and chat Match decisions: 409 `turn_running` while that chat's turn runs (A32)
 interface SendMessageRequest { text: string }
 
 // questions and answers
@@ -399,6 +404,7 @@ interface ReviewResponse {
 interface ImportResult {
   id: string; importId: string; filename: string;
   questionMd: string; answerMd?: string; styleGuess: AnswerStyle; createdAt: string;
+  ownCheckedWork: boolean;       // the tick the Teacher gave the file at Import
 }
 // POST /import-results/:id/accept: { questionMd?, answerMd? } (edited text) → { question: Question }
 

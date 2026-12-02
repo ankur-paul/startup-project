@@ -1,14 +1,41 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowUp, ChevronDown, FileText, History, Plus, RotateCw, Undo2 } from 'lucide-react'
+import { ArrowUp, ChevronDown, FileText, History, Plus, RefreshCw, RotateCw, Undo2 } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
-import { invalidateBank, keys, queryClient, useConversations } from '@/lib/queries'
-import type { Answer, AnswerStyle, ChatEvent, Paper, PaperSummary, Question, StoredMessage } from '@/lib/types'
-import { cn, formatDate, plural, STYLE_LABELS } from '@/lib/utils'
+import { invalidateBank, keys, queryClient, useConversations, useMe } from '@/lib/queries'
+import type { Answer, AnswerStyle, Paper, PaperSummary } from '@/lib/types'
+import { cn, formatDate, plainText, plural, STYLE_LABELS } from '@/lib/utils'
+import {
+  assistantItem,
+  fromStored,
+  lid,
+  matchQuestionText,
+  removeAnswer,
+  replaceAnswer,
+  updateItem,
+  type AssistantItem,
+  type Item,
+  type MatchBlock,
+} from '@/lib/chat'
+import {
+  dropChat,
+  getChat,
+  getLastChat,
+  NEW_CHAT,
+  refreshAnswers,
+  runStream,
+  setChat,
+  setChatOwner,
+  setLastChat,
+  updateChat,
+  updateItems,
+  useChat,
+} from '@/lib/chatStore'
 import { AnswerCard } from '@/components/AnswerCard'
 import { ChemText } from '@/components/ChemText'
 import { MatchPrompt } from '@/components/MatchPrompt'
+import { PaperExportButton } from '@/components/PaperExport'
 import { Button } from '@/components/ui/button'
 import { Popover } from '@/components/ui/menu'
 import { Skeleton } from '@/components/ui/misc'
@@ -16,245 +43,179 @@ import { ErrorState } from '@/components/States'
 import { useToast } from '@/components/Toast'
 import { Logo } from '@/components/AppShell'
 
-// ── chat model ───────────────────────────────────────────────────────────────
-
-type Block =
-  | { type: 'answer'; answer: Answer; references?: string[]; highlight?: number }
-  | { type: 'match'; newQuestionId: string; newQuestionBody?: string; candidate: Question; decided?: 'same' | 'different' }
-  | { type: 'paper'; paper: Paper; summary: PaperSummary }
-
-interface TeacherItem {
-  kind: 'teacher'
-  id: string
-  text: string
-}
-interface AssistantItem {
-  kind: 'assistant'
-  id: string
-  text: string
-  blocks: Block[]
-  saved?: { questionId: string; undone?: boolean }
-  status?: string
-  streaming: boolean
-  error?: string
-  retryText?: string
-}
-type Item = TeacherItem | AssistantItem
-
-const lid = () => `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-
-/** Applies one SSE event to the chat. Shared by live streams and replayed history. */
-function applyEvent(items: Item[], targetId: string, e: ChatEvent): Item[] {
-  // An Answer that's already on screen is updated in place, wherever it is (PLAN §5.1).
-  if (e.type === 'answer') {
-    const existing = items.some(
-      (it) => it.kind === 'assistant' && it.blocks.some((b) => b.type === 'answer' && b.answer.id === e.answer.id),
-    )
-    if (existing && items.find((i) => i.id === targetId)?.kind === 'assistant') {
-      return items.map((it) =>
-        it.kind !== 'assistant'
-          ? it
-          : {
-              ...it,
-              blocks: it.blocks.map((b) =>
-                b.type === 'answer' && b.answer.id === e.answer.id ? { ...b, answer: e.answer, references: e.references ?? b.references } : b,
-              ),
-            },
-      )
-    }
-  }
-  if (e.type === 'approval_requested') {
-    return items.map((it) =>
-      it.kind !== 'assistant'
-        ? it
-        : {
-            ...it,
-            blocks: it.blocks.map((b) =>
-              b.type === 'answer' && b.answer.id === e.answerId ? { ...b, highlight: Date.now() } : b,
-            ),
-          },
-    )
-  }
-  return items.map((it) => {
-    if (it.id !== targetId || it.kind !== 'assistant') return it
-    switch (e.type) {
-      case 'status':
-        return { ...it, status: e.text }
-      case 'text_delta':
-        return { ...it, text: it.text + e.text }
-      case 'question_saved':
-        return { ...it, saved: { questionId: e.questionId } }
-      case 'answer':
-        return { ...it, blocks: [...it.blocks, { type: 'answer', answer: e.answer, references: e.references }] }
-      case 'match_candidate':
-        return {
-          ...it,
-          blocks: [
-            ...it.blocks,
-            { type: 'match', newQuestionId: e.newQuestionId, newQuestionBody: e.newQuestionBody, candidate: e.candidate },
-          ],
-        }
-      case 'paper_created':
-        return { ...it, blocks: [...it.blocks, { type: 'paper', paper: e.paper, summary: e.summary }] }
-      case 'error':
-        return { ...it, error: e.message, streaming: false, status: undefined }
-      case 'done':
-        return { ...it, streaming: false, status: undefined }
-      default:
-        return it
-    }
-  })
-}
-
-function fromStored(messages: StoredMessage[]): Item[] {
-  let items: Item[] = []
-  for (const m of messages) {
-    if (m.role === 'teacher') {
-      items.push({ kind: 'teacher', id: m.id, text: m.text })
-      continue
-    }
-    items.push({ kind: 'assistant', id: m.id, text: m.text, blocks: [], streaming: false })
-    for (const e of m.events ?? []) items = applyEvent(items, m.id, e)
-  }
-  return items
-}
-
-// ── page ─────────────────────────────────────────────────────────────────────
+// The chat itself (items, the running stream, `busy`) lives in lib/chatStore, so it survives
+// leaving the page. `/chat` opens the chat the Teacher was last in; "New chat" starts a new one.
 
 export function ChatPage() {
   const { id } = useParams()
-  const navigate = useNavigate()
-  const [items, setItems] = useState<Item[]>([])
-  const [busy, setBusy] = useState(false)
-  const createdHere = useRef<string | null>(null)
-  const loadedFor = useRef<string | null>(null)
-  const scroller = useRef<HTMLDivElement>(null)
-  const stick = useRef(true)
+  const teacherId = useMe().data?.id ?? ''
+  setChatOwner(teacherId)
+  const location = useLocation()
+  // `/chat` (the sidebar link, and where `/` goes) returns to the last chat. Only "New chat" forgets it.
+  const last = id ? null : getLastChat(teacherId)
+  if (last) return <Navigate to={`/chat/${last}`} replace state={{ resumed: true }} />
+  const resumed = !!(location.state as { resumed?: boolean } | null)?.resumed
+  return <Chat id={id} teacherId={teacherId} resumed={resumed} />
+}
 
+const NO_ITEMS: Item[] = []
+
+function Chat({ id, teacherId, resumed }: { id?: string; teacherId: string; resumed: boolean }) {
+  const navigate = useNavigate()
+  const toast = useToast()
+  const key = id ?? NEW_CHAT
+  const chat = useChat(key)
+  const items = chat?.items ?? NO_ITEMS
+  const busy = !!chat?.busy
+  const kept = !!chat
+  const [reloading, setReloading] = useState(false)
+  const scroller = useRef<HTMLDivElement>(null)
+  const content = useRef<HTMLDivElement>(null)
+  const stick = useRef(true)
+  const currentId = useRef(id)
+  const mounted = useRef(false)
+  useEffect(() => {
+    currentId.current = id
+  })
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  // A chat that isn't in the store yet comes from the server.
   const conv = useQuery({
     queryKey: keys.conversation(id ?? ''),
     queryFn: () => api.conversation(id!),
-    enabled: !!id && id !== createdHere.current,
+    enabled: !!id && !kept,
     staleTime: 0,
     gcTime: 0,
   })
 
-  // Load a stored chat, or clear for a new one. A chat we just created keeps its live state.
   useEffect(() => {
-    if (!id) {
-      if (loadedFor.current !== null) {
-        setItems([])
-        loadedFor.current = null
-        createdHere.current = null
-      }
-      return
-    }
-    if (id === createdHere.current) {
-      loadedFor.current = id
-      return
-    }
-    if (conv.data && loadedFor.current !== id) {
-      setItems(fromStored(conv.data.messages))
-      loadedFor.current = id
-      stick.current = true
+    if (id && conv.data && !getChat(id)) {
+      setChat(id, { items: fromStored(conv.data.messages), busy: false })
+      void refreshAnswers(id)
     }
   }, [id, conv.data])
 
+  // Back in a kept chat: its AnswerCards may have changed on other pages since.
+  useEffect(() => {
+    stick.current = true
+    if (id && getChat(id)) void refreshAnswers(id)
+  }, [id])
+
+  // Remember this chat; forget it (and fall back to a new chat) if it's gone.
+  const notFound = conv.error instanceof ApiError && conv.error.status === 404
+  useEffect(() => {
+    if (!id) return
+    if (kept) setLastChat(teacherId, id)
+    else if (notFound) {
+      if (getLastChat(teacherId) === id) setLastChat(teacherId, null)
+      if (resumed) navigate('/chat', { replace: true })
+    }
+  }, [id, teacherId, kept, notFound, resumed, navigate])
+
+  // Keep the newest message in view unless the Teacher scrolled up. Content also grows after a
+  // render (KaTeX, images loading), so watch its size too.
   useLayoutEffect(() => {
     const el = scroller.current
     if (el && stick.current) el.scrollTop = el.scrollHeight
   }, [items])
+  useEffect(() => {
+    const el = scroller.current
+    const inner = content.current
+    if (!el || !inner || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight
+    })
+    ro.observe(inner)
+    return () => ro.disconnect()
+  }, [])
 
-  const runStream = useCallback(
-    async (convId: string, start: (onEvent: (e: ChatEvent) => void) => Promise<void>, targetId: string, retryText?: string) => {
-      setBusy(true)
-      stick.current = true
-      const onEvent = (e: ChatEvent) => setItems((xs) => applyEvent(xs, targetId, e))
+  const send = async (text: string, opts: { showTeacher?: boolean } = {}) => {
+    const { showTeacher = true } = opts
+    // One reply at a time per chat: a second click or Enter while one runs does nothing.
+    if (getChat(key)?.busy) return
+    const aId = lid()
+    stick.current = true
+    updateChat(key, (s) => ({
+      busy: true,
+      items: [
+        ...s.items,
+        ...(showTeacher ? [{ kind: 'teacher' as const, id: lid(), text }] : []),
+        assistantItem(aId, { streaming: true, status: 'Thinking…' }),
+      ],
+    }))
+    let convId = id
+    if (!convId) {
       try {
-        await start(onEvent)
-        setItems((xs) => applyEvent(xs, targetId, { type: 'done' }))
-      } catch (err) {
-        // Keep everything received so far and offer Retry (PLAN §9).
-        const message =
-          err instanceof ApiError && err.status !== 0 ? err.message : 'The reply was cut off. What arrived so far is kept.'
-        setItems((xs) =>
-          xs.map((it) =>
-            it.id === targetId && it.kind === 'assistant' ? { ...it, streaming: false, status: undefined, error: message, retryText } : it,
-          ),
-        )
-      } finally {
-        setBusy(false)
-        queryClient.invalidateQueries({ queryKey: keys.conversations })
-        invalidateBank()
-        void convId
+        convId = (await api.createConversation()).id
+      } catch (e) {
+        updateChat(key, (s) => ({
+          busy: false,
+          items: updateItem(s.items, aId, (it) => ({
+            ...it,
+            streaming: false,
+            status: undefined,
+            error: e instanceof ApiError ? e.message : 'Could not start a chat.',
+            retryText: text,
+          })),
+        }))
+        return
       }
-    },
-    [],
-  )
-
-  const send = useCallback(
-    async (text: string, opts: { showTeacher?: boolean } = {}) => {
-      const { showTeacher = true } = opts
-      let convId = id
-      if (!convId) {
-        try {
-          const c = await api.createConversation()
-          convId = c.id
-          createdHere.current = c.id
-          loadedFor.current = c.id
-          navigate(`/chat/${c.id}`)
-        } catch (e) {
-          setItems((xs) => [
-            ...xs,
-            { kind: 'teacher', id: lid(), text },
-            {
-              kind: 'assistant',
-              id: lid(),
-              text: '',
-              blocks: [],
-              streaming: false,
-              error: e instanceof ApiError ? e.message : 'Could not start a chat.',
-              retryText: text,
-            },
-          ])
-          return
-        }
-      }
-      const aId = lid()
-      const tId = lid()
-      setItems((xs) => [
-        ...xs,
-        ...(showTeacher ? [{ kind: 'teacher' as const, id: tId, text }] : []),
-        { kind: 'assistant', id: aId, text: '', blocks: [], streaming: true, status: 'Thinking…' },
-      ])
-      await runStream(convId, (onEvent) => api.sendMessage(convId!, text, onEvent), aId, text)
-    },
-    [id, navigate, runStream],
-  )
-
-  const retry = (item: AssistantItem) => {
-    setItems((xs) => xs.filter((x) => x.id !== item.id))
-    if (item.retryText) send(item.retryText, { showTeacher: false })
+      // The new chat carries on under its id. Replace, so Back doesn't land on `/chat` and bounce.
+      setChat(convId, getChat(NEW_CHAT)!)
+      setLastChat(teacherId, convId)
+      queryClient.invalidateQueries({ queryKey: keys.conversations })
+      if (mounted.current && currentId.current === undefined) navigate(`/chat/${convId}`, { replace: true })
+      setTimeout(() => dropChat(NEW_CHAT))
+    }
+    const cid = convId
+    await runStream(cid, (onEvent) => api.sendMessage(cid, text, onEvent), aId, text)
   }
 
-  const decideMatch = async (item: AssistantItem, block: Extract<Block, { type: 'match' }>, decision: 'same' | 'different') => {
-    if (!id) return
-    setItems((xs) =>
-      xs.map((it) =>
-        it.id === item.id && it.kind === 'assistant'
-          ? {
-              ...it,
-              streaming: true,
-              error: undefined,
-              status: decision === 'same' ? 'Getting your answer…' : 'Searching the web…',
-              // A confirmed Match merges the new wording into the stored Question, so nothing new was saved.
-              saved: decision === 'same' ? undefined : it.saved,
-              blocks: it.blocks.map((b) => (b === block ? { ...b, decided: decision } : b)),
-            }
-          : it,
-      ),
+  const retry = (item: AssistantItem) => {
+    if (!item.retryText || getChat(key)?.busy) return
+    updateItems(key, (xs) => xs.filter((x) => x.id !== item.id))
+    void send(item.retryText, { showTeacher: false })
+  }
+
+  // After a stream broke: the backend finished the turn, so the stored chat has the rest.
+  const reload = async () => {
+    if (!id || getChat(id)?.busy) return
+    setReloading(true)
+    try {
+      const fresh = await queryClient.fetchQuery({ queryKey: keys.conversation(id), queryFn: () => api.conversation(id), staleTime: 0 })
+      setChat(id, { items: fromStored(fresh.messages), busy: false })
+      void refreshAnswers(id)
+    } catch (e) {
+      toast({ message: e instanceof ApiError ? e.message : 'Could not reload the chat.', tone: 'error' })
+    } finally {
+      setReloading(false)
+    }
+  }
+
+  const decideMatch = async (item: AssistantItem, block: MatchBlock, decision: 'same' | 'different') => {
+    if (!id || getChat(id)?.busy) return
+    const savedBefore = item.saved
+    const setDecided = (decided: MatchBlock['decided']) => (it: AssistantItem) => ({
+      ...it,
+      blocks: it.blocks.map((b) => (b.type === 'match' && b.newQuestionId === block.newQuestionId ? { ...b, decided } : b)),
+    })
+    updateItems(id, (xs) =>
+      updateItem(xs, item.id, (it) => ({
+        ...setDecided(decision)(it),
+        streaming: true,
+        error: undefined,
+        reload: false,
+        status: decision === 'same' ? 'Getting your answer…' : 'Writing a new draft…',
+        // A confirmed Match merges the new wording into the stored Question, so nothing new was saved.
+        saved: decision === 'same' ? it.saved.filter((s) => s.questionId !== block.newQuestionId) : it.saved,
+      })),
     )
-    await runStream(
+    const res = await runStream(
       id,
       (onEvent) =>
         api.matchDecision(
@@ -263,32 +224,31 @@ export function ChatPage() {
         ),
       item.id,
     )
+    // Refused, so nothing was decided: offer the choice again. 409: the chat moved on and the
+    // choice can't be made here any more (the error says so).
+    if (res.rejected) {
+      const expired = res.rejected.status === 409
+      updateItems(id, (xs) =>
+        updateItem(xs, item.id, (it) => ({ ...setDecided(expired ? 'expired' : undefined)(it), saved: savedBefore })),
+      )
+    }
   }
 
-  const updateAnswer = (a: Answer) =>
-    setItems((xs) =>
-      xs.map((it) =>
-        it.kind !== 'assistant'
-          ? it
-          : { ...it, blocks: it.blocks.map((b) => (b.type === 'answer' && b.answer.id === a.id ? { ...b, answer: a } : b)) },
-      ),
-    )
-  const removeAnswer = (answerId: string) =>
-    setItems((xs) =>
-      xs.map((it) =>
-        it.kind !== 'assistant' ? it : { ...it, blocks: it.blocks.filter((b) => !(b.type === 'answer' && b.answer.id === answerId)) },
-      ),
-    )
-  const markUnsaved = (itemId: string) =>
-    setItems((xs) =>
-      xs.map((it) => (it.id === itemId && it.kind === 'assistant' && it.saved ? { ...it, saved: { ...it.saved, undone: true } } : it)),
-    )
-
-  const loading = !!id && id !== createdHere.current && conv.isPending
+  const loading = !!id && !kept && conv.isPending
+  const failed = !!id && !kept && conv.isError
+  const firstTeacher = items.find((it) => it.kind === 'teacher')?.text
 
   return (
     <div className="flex h-full flex-col">
-      <ChatHeader currentId={id} title={conv.data?.title} />
+      <ChatHeader
+        currentId={id}
+        title={conv.data?.title || (firstTeacher ? plainText(firstTeacher) : undefined)}
+        onNew={() => {
+          setLastChat(teacherId, null)
+          if (!getChat(NEW_CHAT)?.busy) dropChat(NEW_CHAT)
+          navigate('/chat')
+        }}
+      />
       <div
         ref={scroller}
         className="min-h-0 flex-1 overflow-y-auto"
@@ -297,12 +257,10 @@ export function ChatPage() {
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
         }}
       >
-        <div className="mx-auto w-full max-w-[760px] px-5 pt-6 pb-10">
+        <div ref={content} className="mx-auto w-full max-w-[760px] px-5 pt-6 pb-10">
           {loading && <ChatSkeleton />}
-          {conv.isError && id !== createdHere.current && (
-            <ErrorState error={conv.error} onRetry={() => conv.refetch()} className="mt-10" />
-          )}
-          {!loading && !conv.isError && items.length === 0 && <Welcome onPick={(t) => send(t)} />}
+          {failed && <ErrorState error={conv.error} onRetry={() => conv.refetch()} className="mt-10" />}
+          {!loading && !failed && items.length === 0 && <Welcome onPick={(t) => send(t)} />}
           <div className="space-y-7" aria-live="polite" aria-busy={busy}>
             {items.map((it) =>
               it.kind === 'teacher' ? (
@@ -317,14 +275,25 @@ export function ChatPage() {
                 <AssistantMessage
                   key={it.id}
                   item={it}
+                  items={items}
+                  chatBusy={busy}
+                  reloading={reloading}
                   onRetry={() => retry(it)}
+                  onReload={reload}
                   onDecide={(b, d) => decideMatch(it, b, d)}
-                  onAnswerChange={updateAnswer}
-                  onAnswerDeleted={removeAnswer}
+                  onAnswerChange={(a) => updateItems(key, (xs) => replaceAnswer(xs, a))}
+                  onAnswerDeleted={(answerId) => updateItems(key, (xs) => removeAnswer(xs, answerId))}
                   onWriteStyle={(style, custom) =>
                     send(`Write it in the ${style === 'custom' ? `"${custom}"` : STYLE_LABELS[style].toLowerCase()} style`)
                   }
-                  onUnsaved={() => markUnsaved(it.id)}
+                  onUnsaved={(questionId) =>
+                    updateItems(key, (xs) =>
+                      updateItem(xs, it.id, (x) => ({
+                        ...x,
+                        saved: x.saved.map((s) => (s.questionId === questionId ? { ...s, undone: true } : s)),
+                      })),
+                    )
+                  }
                 />
               ),
             )}
@@ -336,17 +305,16 @@ export function ChatPage() {
   )
 }
 
-function ChatHeader({ currentId, title }: { currentId?: string; title?: string }) {
+function ChatHeader({ currentId, title, onNew }: { currentId?: string; title?: string | null; onNew: () => void }) {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const history = useConversations()
+  const listed = history.data?.find((c) => c.id === currentId)?.title
   return (
     <div className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-5">
-      <h1 className="min-w-0 flex-1 truncate text-[15px] font-medium">
-        {currentId ? (title ?? history.data?.find((c) => c.id === currentId)?.title ?? 'Chat') : 'New chat'}
-      </h1>
+      <h1 className="min-w-0 flex-1 truncate text-[15px] font-medium">{currentId ? listed || title || 'Chat' : 'New chat'}</h1>
       {currentId && (
-        <Button variant="ghost" size="sm" onClick={() => navigate('/chat')}>
+        <Button variant="ghost" size="sm" onClick={onNew}>
           <Plus className="size-4" /> New chat
         </Button>
       )}
@@ -365,23 +333,28 @@ function ChatHeader({ currentId, title }: { currentId?: string; title?: string }
           {history.isPending && <p className="p-3 text-sm text-muted">Loading…</p>}
           {history.isError && <p className="p-3 text-sm text-muted">Could not load your chats.</p>}
           {history.data?.length === 0 && <p className="p-3 text-sm text-muted">No past chats yet.</p>}
-          {history.data?.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => {
-                setOpen(false)
-                navigate(`/chat/${c.id}`)
-              }}
-              className={cn(
-                'flex w-full items-baseline gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-surface-2',
-                c.id === currentId && 'bg-surface-2',
-              )}
-            >
-              <span className="min-w-0 flex-1 truncate">{c.title}</span>
-              <span className="shrink-0 text-xs text-muted">{formatDate(c.updatedAt)}</span>
-            </button>
-          ))}
+          {history.data?.map((c) => {
+            // The backend sends createdAt and a null title until the first message (PLAN §8).
+            const when = c.updatedAt || c.createdAt
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => {
+                  setOpen(false)
+                  navigate(`/chat/${c.id}`)
+                }}
+                aria-current={c.id === currentId ? 'page' : undefined}
+                className={cn(
+                  'flex w-full items-baseline gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-surface-2',
+                  c.id === currentId && 'bg-surface-2',
+                )}
+              >
+                <span className={cn('min-w-0 flex-1 truncate', !c.title && 'text-muted')}>{c.title || 'New chat'}</span>
+                {when && <span className="shrink-0 text-xs text-muted">{formatDate(when)}</span>}
+              </button>
+            )
+          })}
         </div>
       </Popover>
     </div>
@@ -390,7 +363,11 @@ function ChatHeader({ currentId, title }: { currentId?: string; title?: string }
 
 function AssistantMessage({
   item,
+  items,
+  chatBusy,
+  reloading,
   onRetry,
+  onReload,
   onDecide,
   onAnswerChange,
   onAnswerDeleted,
@@ -398,12 +375,16 @@ function AssistantMessage({
   onUnsaved,
 }: {
   item: AssistantItem
+  items: Item[]
+  chatBusy: boolean
+  reloading: boolean
   onRetry: () => void
-  onDecide: (b: Extract<Block, { type: 'match' }>, d: 'same' | 'different') => void
+  onReload: () => void
+  onDecide: (b: MatchBlock, d: 'same' | 'different') => void
   onAnswerChange: (a: Answer) => void
   onAnswerDeleted: (id: string) => void
   onWriteStyle: (s: AnswerStyle, custom?: string) => void
-  onUnsaved: () => void
+  onUnsaved: (questionId: string) => void
 }) {
   return (
     <div className="flex gap-3">
@@ -411,8 +392,12 @@ function AssistantMessage({
         <Logo className="[&>span]:hidden" />
       </div>
       <div className="min-w-0 flex-1 space-y-3">
-        {item.text && <p className="pt-0.5 text-[15px] leading-relaxed">{item.text}</p>}
-        {item.blocks.map((b, i) =>
+        {item.text && (
+          <ChemText compact className="pt-0.5 font-sans text-[15px] leading-relaxed">
+            {item.text}
+          </ChemText>
+        )}
+        {item.blocks.map((b) =>
           b.type === 'answer' ? (
             <AnswerCard
               key={b.answer.id}
@@ -424,26 +409,28 @@ function AssistantMessage({
               onWriteStyle={onWriteStyle}
             />
           ) : b.type === 'match' ? (
-            b.decided ? (
-              <p key={i} className="text-sm text-muted">
+            b.decided === 'expired' ? null : b.decided ? (
+              <p key={`m-${b.newQuestionId}`} className="text-sm text-muted">
                 {b.decided === 'same'
                   ? 'You said this is the same as a question in your bank.'
                   : 'You said this is a different question. Drafting a new answer.'}
               </p>
             ) : (
               <MatchPrompt
-                key={i}
-                newQuestion={{ body: b.newQuestionBody ?? '' }}
+                key={`m-${b.newQuestionId}`}
+                newQuestion={{ body: matchQuestionText(items, item.id, b) }}
                 candidate={b.candidate}
                 onDecide={(d) => onDecide(b, d)}
-                busy={item.streaming ? 'same' : null}
+                disabled={item.streaming || chatBusy}
               />
             )
           ) : (
-            <PaperSummaryCard key={b.paper.id} paper={b.paper} summary={b.summary} />
+            <PaperSummaryCard key={`p-${b.paper.id}`} paper={b.paper} summary={b.summary} />
           ),
         )}
-        {item.saved && <SavedLine questionId={item.saved.questionId} undone={item.saved.undone} onUndone={onUnsaved} />}
+        {item.saved.map((s) => (
+          <SavedLine key={s.questionId} questionId={s.questionId} undone={s.undone} onUndone={() => onUnsaved(s.questionId)} />
+        ))}
         {item.streaming && (
           <p className="flex items-center gap-2 text-sm text-muted" role="status">
             <span className="flex gap-0.5" aria-hidden>
@@ -458,8 +445,13 @@ function AssistantMessage({
           <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface px-4 py-2.5 text-sm">
             <span className="flex-1 text-muted">{item.error}</span>
             {item.retryText && (
-              <Button size="sm" onClick={onRetry}>
+              <Button size="sm" onClick={onRetry} disabled={chatBusy}>
                 <RotateCw className="size-3.5" /> Retry
+              </Button>
+            )}
+            {item.reload && (
+              <Button size="sm" onClick={onReload} loading={reloading} disabled={chatBusy}>
+                {!reloading && <RefreshCw className="size-3.5" />} Reload chat
               </Button>
             )}
           </div>
@@ -519,14 +511,18 @@ function PaperSummaryCard({ paper, summary }: { paper: Paper; summary: PaperSumm
               · <span className="text-unverified">{summary.unverified} Unverified</span>
             </>
           )}
+          {!!summary.missing && <> · {summary.missing} need an answer</>}
         </div>
       </div>
-      <Link
-        to={`/papers/${paper.id}`}
-        className="inline-flex h-8 items-center rounded-lg bg-accent px-3 text-[13px] font-medium text-accent-fg hover:bg-accent-hover"
-      >
-        Open Paper
-      </Link>
+      <div className="flex items-center gap-2">
+        <PaperExportButton paperId={paper.id} />
+        <Link
+          to={`/papers/${paper.id}`}
+          className="inline-flex h-8 items-center rounded-lg bg-accent px-3 text-[13px] font-medium text-accent-fg hover:bg-accent-hover"
+        >
+          Open Paper
+        </Link>
+      </div>
     </div>
   )
 }
@@ -541,7 +537,9 @@ function Composer({ onSend, disabled }: { onSend: (t: string) => void; disabled:
     el.style.height = `${Math.min(el.scrollHeight, 200)}px`
   }, [text])
   useEffect(() => {
-    if (!disabled) ref.current?.focus()
+    // Back to the composer when a reply ends, unless the Teacher (or an approval request) moved focus.
+    const active = document.activeElement
+    if (!disabled && (!active || active === document.body)) ref.current?.focus()
   }, [disabled])
   const submit = () => {
     const t = text.trim()
@@ -568,7 +566,9 @@ function Composer({ onSend, disabled }: { onSend: (t: string) => void; disabled:
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            // Enter sends, Shift+Enter is a new line, and the Enter that confirms an IME word does
+            // neither (Safari reports that one as keyCode 229 with isComposing already false).
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
               e.preventDefault()
               submit()
             }

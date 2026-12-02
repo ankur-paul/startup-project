@@ -131,6 +131,8 @@ async def test_paper_export_records_what_went_out(auth_client, export_paper, db_
     assert body["questionPaperUrl"] == f"/files/exports/{record.question_paper_path}"
     assert body["answerKeyUrl"] == f"/files/exports/{record.answer_key_path}"
     assert record.question_paper_path.startswith("haloalkanes-test-")
+    for url in body.values():  # the Teacher who exported can download both (A35)
+        assert (await auth_client.get(url)).status_code == 200, url
 
 
 async def test_exporting_again_leaves_used_unreviewed_alone(auth_client, export_paper, db_session):
@@ -353,3 +355,23 @@ async def test_custom_style_label_in_the_key(
     assert [p.text for p in _styled(key, ANSWER_STYLE)] == ["Answer (Custom: Board exam)"]
     answer = await db_session.scalar(select(Answer).where(Answer.question_id == q.id))
     assert answer.status == VerificationStatus.verified
+
+
+def test_an_arrow_with_a_condition_is_a_word_equation(tmp_path):
+    # From the dev bank: `->[NaBH4]` came out as raw `->[NaBH~4~]` before T27.
+    answer = r"\ce{CH3COCH3 ->[NaBH4] CH3CH(OH)CH3}"
+    items = [ExportItem("Reduce propanone.", AnswerStyle.short, None, answer)]
+    path = tmp_path / "key.docx"
+
+    docx_export.render_docx(
+        docx_export.build_markdown(items, "answer_key"), path, "Test", "answer_key"
+    )
+
+    key = Document(str(path))
+    assert "->[" not in _text(key) and "NaBH~" not in key.element.xml
+    [above] = key.element.findall(f".//{_M}limUpp")  # the condition sits above the arrow
+    assert "".join(t.text for t in above.find(f"{_M}e").iter(f"{_M}t")) == "→"
+    assert "".join(t.text for t in above.find(f"{_M}lim").iter(f"{_M}t")) == "NaBH4"
+
+
+_M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"

@@ -18,6 +18,7 @@ from anthropic import beta_async_tool
 from anthropic.lib.tools import BetaAsyncFunctionTool
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.events import (
     AnswerEvent,
@@ -31,6 +32,7 @@ from app.api import schemas, serializers
 from app.bank.models import Answer, AnswerStyle, SourceKind, VerificationStatus
 from app.bank.service import AgentBank
 from app.errors import AppError
+from app.papers.models import Paper
 from app.papers.service import ItemIn, PaperService
 
 if TYPE_CHECKING:
@@ -51,6 +53,10 @@ class PaperItemArg(BaseModel):
 Body = Annotated[str, Field(min_length=1)]
 
 MATCH_PROPOSED = "Wait for the Teacher's decision. End your turn now without drafting."
+PAPER_CREATED_NOTE = (
+    "The Teacher sees this Paper as a card in the chat. Export on the Paper gives the question "
+    "paper and the answer key as Word files. You can't make or attach files."
+)
 
 
 def _json(value: Any) -> str:
@@ -94,6 +100,53 @@ def _recoverable[**P](func: Callable[P, Awaitable[str]]) -> Callable[P, Awaitabl
     return wrapper
 
 
+async def verified_answer_ids(
+    session: AsyncSession, teacher_id: uuid.UUID, ids: list[uuid.UUID]
+) -> list[uuid.UUID]:
+    """`ids` that are the Teacher's Verified Answers, in the order given."""
+    if not ids:
+        return []
+    rows = set(
+        await session.scalars(
+            select(Answer.id).where(
+                Answer.id.in_(ids),
+                Answer.teacher_id == teacher_id,
+                Answer.status == VerificationStatus.verified,
+            )
+        )
+    )
+    return [i for i in dict.fromkeys(ids) if i in rows]
+
+
+async def paper_created_event(
+    session: AsyncSession, teacher_id: uuid.UUID, paper: Paper
+) -> PaperCreatedEvent:
+    """The `paper_created` event for `paper` as it is now, with its Answer counts."""
+    resolved = await PaperService(session, teacher_id).resolve_items(paper.id)
+    out = schemas.Paper(
+        id=paper.id,
+        title=paper.title,
+        items=[
+            schemas.PaperItem(
+                question_id=r.item.question_id,
+                answer_style=r.item.style,
+                custom_style_name=r.item.custom_style_name,
+                answer_id=r.answer.id if r.answer else None,
+            )
+            for r in resolved
+        ],
+        updated_at=paper.updated_at,
+    )
+    statuses = [r.answer.status if r.answer else None for r in resolved]
+    summary = PaperSummary(
+        questions=len(resolved),
+        verified=statuses.count(VerificationStatus.verified),
+        unverified=sum(s not in (None, VerificationStatus.verified) for s in statuses),
+        missing=statuses.count(None),
+    )
+    return PaperCreatedEvent(paper=out, summary=summary)
+
+
 def make_tools(ctx: "TurnContext", bank: AgentBank) -> list[BetaAsyncFunctionTool[Any]]:
     """The agent's tools for one turn, in the order the model sees them."""
     session = bank.session
@@ -109,21 +162,6 @@ def make_tools(ctx: "TurnContext", bank: AgentBank) -> list[BetaAsyncFunctionToo
                 "status": out.status.value,
             }
         )
-
-    async def verified_ids(ids: list[uuid.UUID]) -> list[uuid.UUID]:
-        """`ids` that are this Teacher's Verified Answers, in the order given."""
-        if not ids:
-            return []
-        rows = set(
-            await session.scalars(
-                select(Answer.id).where(
-                    Answer.id.in_(ids),
-                    Answer.teacher_id == bank.teacher_id,
-                    Answer.status == VerificationStatus.verified,
-                )
-            )
-        )
-        return [i for i in dict.fromkeys(ids) if i in rows]
 
     @beta_async_tool
     @_recoverable
@@ -235,7 +273,10 @@ def make_tools(ctx: "TurnContext", bank: AgentBank) -> list[BetaAsyncFunctionToo
             derived_from_answer_id=derived_from_answer_id,
             custom_style_name=custom_style_name,
         )
-        return await answer_event(answer, await verified_ids(reference_answer_ids or []))
+        return await answer_event(
+            answer,
+            await verified_answer_ids(session, bank.teacher_id, reference_answer_ids or []),
+        )
 
     @beta_async_tool
     @_recoverable
@@ -276,30 +317,11 @@ def make_tools(ctx: "TurnContext", bank: AgentBank) -> list[BetaAsyncFunctionToo
         paper = await bank.build_paper(
             title, [ItemIn(i.question_id, i.style, i.custom_style_name) for i in items]
         )
-        resolved = await PaperService(session, bank.teacher_id).resolve_items(paper.id)
-        out = schemas.Paper(
-            id=paper.id,
-            title=paper.title,
-            items=[
-                schemas.PaperItem(
-                    question_id=r.item.question_id,
-                    answer_style=r.item.style,
-                    custom_style_name=r.item.custom_style_name,
-                    answer_id=r.answer.id if r.answer else None,
-                )
-                for r in resolved
-            ],
-            updated_at=paper.updated_at,
+        event = await paper_created_event(session, bank.teacher_id, paper)
+        await ctx.events.put(event)
+        return _json(
+            {"paperId": str(paper.id), **event.summary.model_dump(), "note": PAPER_CREATED_NOTE}
         )
-        statuses = [r.answer.status if r.answer else None for r in resolved]
-        summary = PaperSummary(
-            questions=len(resolved),
-            verified=statuses.count(VerificationStatus.verified),
-            unverified=sum(s not in (None, VerificationStatus.verified) for s in statuses),
-            missing=statuses.count(None),
-        )
-        await ctx.events.put(PaperCreatedEvent(paper=out, summary=summary))
-        return _json({"paperId": str(paper.id), **summary.model_dump()})
 
     @beta_async_tool
     @_recoverable

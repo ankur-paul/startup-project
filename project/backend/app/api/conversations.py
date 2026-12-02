@@ -5,6 +5,12 @@ Routes carry their full path; main.py includes this router with no prefix.
 `POST /conversations/{id}/messages` saves the Teacher's message, starts the turn as its own task
 and streams the turn's events over SSE. The task has its own database session and runs to the end
 even if the client disconnects, so the history stays whole (PLAN.md §10).
+
+One chat runs one turn at a time (ASSUMPTIONS.md A32): a message or Match decision sent while a turn
+is running gets 409 `turn_running`, since two turns writing one history would break it for good.
+The check is in this process, which is enough while the API runs as one uvicorn process.
+
+`GET /conversations/{id}` rebuilds the chat with its events (`app/agent/replay.py`, A33).
 """
 
 import asyncio
@@ -12,23 +18,17 @@ import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
-from typing import Any
 
 from fastapi import APIRouter
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sse_starlette import EventSourceResponse
 
-from app.agent import history, runner
+from app.agent import history, replay, runner
 from app.agent.events import ChatEvent, DoneEvent, ErrorEvent
 from app.agent.models import Conversation as ConversationRow
-from app.agent.models import Message, MessageRole
-from app.api.schemas import (
-    Conversation,
-    ConversationMessage,
-    ConversationSummary,
-    SendMessageRequest,
-)
+from app.agent.models import MessageRole
+from app.api.schemas import Conversation, ConversationSummary, SendMessageRequest
 from app.auth.deps import CurrentTeacher
 from app.config import get_settings
 from app.db.session import DbSession, get_sessionmaker
@@ -41,9 +41,33 @@ router = APIRouter()
 TITLE_LENGTH = 60
 HEARTBEAT_SECONDS = 15
 TOO_LONG_MESSAGE = "This chat is long. Start a new chat to keep going."
+TURN_RUNNING_MESSAGE = "I'm still working on your last message. Wait for it to finish."
 
 running_turns: set[asyncio.Task[None]] = set()
 """Turns still running. Holding them here keeps them from being garbage-collected mid-turn."""
+
+busy_conversations: set[uuid.UUID] = set()
+"""Chats with a turn running, or about to start one (`claim_turn`)."""
+
+
+def claim_turn(conversation_id: uuid.UUID) -> None:
+    """Reserve the chat for one turn; 409 `turn_running` if it has one. `start_turn` releases it
+    when the turn ends; a caller that fails before starting one calls `release_turn`.
+
+    No `await` between the check and the add, so two requests can't both get through.
+    """
+    if conversation_id in busy_conversations:
+        raise AppError(409, "turn_running", TURN_RUNNING_MESSAGE)
+    busy_conversations.add(conversation_id)
+
+
+def release_turn(conversation_id: uuid.UUID) -> None:
+    busy_conversations.discard(conversation_id)
+
+
+def title_from(text: str) -> str | None:
+    """The chat's title: the first message on one line, cut to `TITLE_LENGTH`."""
+    return " ".join(text.split())[:TITLE_LENGTH] or None
 
 
 def open_turn_session() -> AbstractAsyncContextManager[AsyncSession]:
@@ -58,17 +82,6 @@ async def _get_conversation(
     if conversation is None or conversation.teacher_id != teacher_id:
         raise AppError(404, "not_found", "Chat not found.")
     return conversation
-
-
-def _text(content: Any) -> str:
-    """The text blocks of a message joined; tool calls, results and thinking left out."""
-    if isinstance(content, str):
-        return content
-    return "".join(
-        block.get("text", "")
-        for block in content or []
-        if isinstance(block, dict) and block.get("type") == "text"
-    )
 
 
 @router.get("/conversations", response_model=list[ConversationSummary])
@@ -95,19 +108,9 @@ async def read_conversation(
     conversation_id: uuid.UUID, teacher: CurrentTeacher, session: DbSession
 ) -> Conversation:
     conversation = await _get_conversation(session, teacher.id, conversation_id)
-    rows = await session.scalars(
-        select(Message)
-        .where(
-            Message.conversation_id == conversation.id,
-            Message.role.in_([MessageRole.user, MessageRole.assistant]),
-        )
-        .order_by(Message.seq)
+    messages = await replay.conversation_messages(
+        session, teacher.id, conversation.id, running=conversation.id in busy_conversations
     )
-    messages = [
-        ConversationMessage(id=row.id, role=row.role, text=text, created_at=row.created_at)
-        for row in rows
-        if (text := _text(row.content))
-    ]
     return Conversation(
         id=conversation.id,
         title=conversation.title,
@@ -146,11 +149,13 @@ def start_turn(
     teacher_id: uuid.UUID, conversation_id: uuid.UUID, turn: Turn | None = None
 ) -> asyncio.Queue[ChatEvent]:
     """Run one agent turn in the background (`runner.run_turn` unless `turn` is given); its
-    events arrive on the returned queue."""
+    events arrive on the returned queue. The caller has claimed the chat (`claim_turn`); it is
+    released when the turn ends."""
     events: asyncio.Queue[ChatEvent] = asyncio.Queue()
     task = asyncio.create_task(_run_turn(teacher_id, conversation_id, events, turn))
     running_turns.add(task)
     task.add_done_callback(running_turns.discard)
+    task.add_done_callback(lambda _: release_turn(conversation_id))
     return events
 
 
@@ -178,11 +183,16 @@ async def send_message(
     if await history.count(session, conversation.id) >= get_settings().CONVERSATION_MAX_MESSAGES:
         raise AppError(409, "conversation_too_long", TOO_LONG_MESSAGE)
 
-    if conversation.title is None:
-        conversation.title = body.text.strip()[:TITLE_LENGTH] or None
-    await history.append(
-        session, conversation.id, MessageRole.user, [{"type": "text", "text": body.text}]
-    )
-    await session.commit()
+    claim_turn(conversation.id)
+    try:
+        if conversation.title is None:
+            conversation.title = title_from(body.text)
+        await history.append(
+            session, conversation.id, MessageRole.user, [{"type": "text", "text": body.text}]
+        )
+        await session.commit()
+    except BaseException:
+        release_turn(conversation.id)
+        raise
 
     return stream(start_turn(teacher.id, conversation.id))

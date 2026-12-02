@@ -3,16 +3,26 @@ import type { ChatEvent } from './types'
 /**
  * Reads a Server-Sent Events response from a POST (EventSource only does GET).
  * Each event is `event: <type>\ndata: <json>\n\n`; comment lines (`: heartbeat`) are ignored.
+ * Lines may end in `\r\n`, `\r` or `\n` (the SSE spec allows all three; sse-starlette sends `\r\n`),
+ * so they're turned into `\n` first. A `\r` at the end of a chunk waits for the next one, in case
+ * the `\n` of a `\r\n` arrives there.
  */
 export async function readEventStream(res: Response, onEvent: (e: ChatEvent) => void) {
   if (!res.body) return
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
+  let carry = ''
   for (;;) {
     const { value, done } = await reader.read()
     if (done) break
-    buffer += decoder.decode(value, { stream: true })
+    let text = carry + decoder.decode(value, { stream: true })
+    carry = ''
+    if (text.endsWith('\r')) {
+      carry = '\r'
+      text = text.slice(0, -1)
+    }
+    buffer += text.replace(/\r\n?/g, '\n')
     let idx: number
     while ((idx = buffer.indexOf('\n\n')) !== -1) {
       const raw = buffer.slice(0, idx)
@@ -21,7 +31,8 @@ export async function readEventStream(res: Response, onEvent: (e: ChatEvent) => 
       if (evt) onEvent(evt)
     }
   }
-  const tail = parseEvent(buffer)
+  // Whatever is left without a closing blank line (a lenient reader handles it anyway).
+  const tail = parseEvent((buffer + decoder.decode() + carry).replace(/\r\n?/g, '\n'))
   if (tail) onEvent(tail)
 }
 
@@ -43,7 +54,8 @@ function parseEvent(raw: string): ChatEvent | null {
   } catch {
     return null
   }
-  return { type, ...payload } as ChatEvent
+  // The event name wins over any `type` key inside the data.
+  return { ...payload, type } as ChatEvent
 }
 
 export function encodeEvent(e: ChatEvent) {

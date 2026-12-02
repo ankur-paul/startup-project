@@ -1,11 +1,12 @@
 """Chat stream events: `../frontend/PLAN.md` §8 "Chat stream events".
 
 Each event knows its SSE name. `to_sse()` gives the dict `sse-starlette` sends,
-`{"event": name, "data": json}`, with camelCase keys like the rest of the API.
+`{"event": name, "data": json}`, with camelCase keys like the rest of the API. `to_stored()` gives
+the same event for a stored chat (`GET /conversations/{id}`): the data with the name as `type`.
 """
 
 import uuid
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from app.api.schemas import Answer, Paper, Question, Schema
 
@@ -15,6 +16,9 @@ class ChatEvent(Schema):
 
     def to_sse(self) -> dict[str, str]:
         return {"event": self.event_name, "data": self.model_dump_json(by_alias=True)}
+
+    def to_stored(self) -> dict[str, Any]:
+        return {"type": self.event_name, **self.model_dump(mode="json", by_alias=True)}
 
 
 class StatusEvent(ChatEvent):

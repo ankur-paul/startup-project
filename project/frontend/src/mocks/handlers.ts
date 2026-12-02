@@ -1,6 +1,6 @@
 // MSW handlers implementing PLAN §8 against the in-memory mock db.
 import { delay, http, HttpResponse, type HttpResponseResolver, type PathParams } from 'msw'
-import type { AnswerStyle, ChatEvent, DisplayStatus, Question, Settings } from '@/lib/types'
+import type { AnswerStyle, ChatEvent, DisplayStatus, PaperListItem, Question, Settings } from '@/lib/types'
 import { encodeEvent } from '@/lib/sse'
 import { afterMatchDecision, agentTurn } from './agent'
 import {
@@ -40,7 +40,7 @@ function authed() {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function guard(fn: HttpResponseResolver<PathParams, any>): HttpResponseResolver<PathParams, any> {
   return (info) => {
-    if (!authed()) return err(401, 'unauthenticated', 'Please log in.')
+    if (!authed()) return err(401, 'not_logged_in', 'Please log in.')
     return fn(info)
   }
 }
@@ -122,7 +122,7 @@ function reviewData() {
     .filter((d) => d.state === 'pending' && d.origin === 'import')
     .map((d) => ({ d, n: getQuestion(d.newQuestionId), c: getQuestion(d.candidateId) }))
     .filter((x) => x.n && x.c)
-    .map(({ d, n, c }) => ({ id: d.id, origin: d.origin, newQuestion: hydrate(n!), candidate: hydrate(c!) }))
+    .map(({ d, n, c }) => ({ id: d.id, newQuestion: hydrate(n!), candidate: hydrate(c!) }))
   const importResults = db.importResults
     .filter((r) => r.state === 'pending')
     .map(({ state: _s, ...r }) => r)
@@ -148,7 +148,7 @@ export const handlers = [
     await wait()
     const { email, password } = (await request.json()) as { email: string; password: string }
     if (email.trim().toLowerCase() !== db.teacher.email || password !== db.password)
-      return err(401, 'bad_credentials', "That email and password don't match.")
+      return err(401, 'bad_login', "That email and password don't match.")
     db.session = true
     save()
     return HttpResponse.json(db.teacher)
@@ -166,12 +166,12 @@ export const handlers = [
     }),
   ),
   http.post(
-    A('/me/password'),
+    A('/auth/password'),
     guard(async ({ request }) => {
       await wait()
       const { currentPassword, newPassword } = (await request.json()) as Record<string, string>
       if (currentPassword !== db.password) return err(400, 'bad_password', 'Your current password is not right.')
-      if (newPassword.length < 8) return err(400, 'weak_password', 'Use at least 8 characters.')
+      if (newPassword.length < 8) return err(422, 'validation_error', 'Use at least 8 characters.')
       db.password = newPassword
       save()
       return new HttpResponse(null, { status: 204 })
@@ -351,13 +351,6 @@ export const handlers = [
       return HttpResponse.json(a)
     }),
   ),
-  http.get(
-    A('/answers/:id'),
-    guard(async ({ params }) => {
-      const a = getAnswer(String(params.id))
-      return a ? HttpResponse.json(a) : err(404, 'not_found', 'This Answer no longer exists.')
-    }),
-  ),
   http.put(
     A('/answers/:id'),
     guard(async ({ params, request }) => {
@@ -429,7 +422,7 @@ export const handlers = [
     A('/answers/:id/versions'),
     guard(async ({ params }) => {
       await wait()
-      return HttpResponse.json([...(db.versions[String(params.id)] ?? [])].reverse())
+      return HttpResponse.json(db.versions[String(params.id)] ?? []) // oldest first, like the backend
     }),
   ),
 
@@ -458,7 +451,7 @@ export const handlers = [
         })
       r.state = 'accepted'
       save()
-      return new HttpResponse(null, { status: 204 })
+      return HttpResponse.json({ question: hydrate(q) })
     }),
   ),
   http.post(
@@ -478,34 +471,42 @@ export const handlers = [
     guard(async ({ request }) => {
       await delay(500)
       const fd = await request.formData()
-      const file = fd.get('file') as File
-      const own = fd.get('ownCheckedWork') === 'true'
-      const job = {
-        id: newId('imp'),
-        filename: file.name,
-        ownCheckedWork: own,
-        state: 'queued' as const,
-        progress: 0,
-        startedAt: Date.now(),
-        resultIds: [] as string[],
-      }
-      if (!file.name.toLowerCase().endsWith('.docx'))
-        Object.assign(job, { state: 'failed', error: 'Only Word (.docx) files can be imported.' })
-      else if (file.size > 20 * 1024 * 1024) Object.assign(job, { state: 'failed', error: 'This file is larger than 20 MB.' })
-      else if (file.size < 200) Object.assign(job, { state: 'failed', error: "This file looks empty or damaged, so we couldn't read it." })
-      db.imports.push(job)
-      save()
-      // The real backend runs imports in a worker; finish even if nobody polls.
-      setTimeout(() => {
-        const j = db.imports.find((x) => x.id === job.id)
-        if (j && (j.state === 'queued' || j.state === 'reading')) {
-          Object.assign(j, { state: 'done', progress: 100 })
-          finishImport(j)
-          save()
+      const files = fd.getAll('files') as File[]
+      const flags = fd.getAll('ownCheckedWork').map((v) => v === 'true')
+      if (!files.length || flags.length !== files.length)
+        return err(422, 'validation_error', 'Send one ownCheckedWork flag per file.')
+      if (files.some((f) => f.size > 20 * 1024 * 1024)) return err(413, 'too_large', 'This file is larger than 20 MB.')
+      const jobs = files.map((file, i) => {
+        const job: (typeof db.imports)[number] = {
+          id: newId('imp'),
+          filename: file.name,
+          ownCheckedWork: flags[i],
+          state: 'queued',
+          format: null,
+          summary: null,
+          error: null,
+          startedAt: Date.now(),
+          resultIds: [],
         }
-      }, 9000)
-      const { startedAt: _s, resultIds: _r, ...pub } = job
-      return HttpResponse.json(pub)
+        // The real backend reads the file in its worker; this mock decides at once.
+        if (!file.name.toLowerCase().endsWith('.docx'))
+          Object.assign(job, { state: 'failed', error: 'Only Word (.docx) files can be imported.' })
+        else if (file.size < 200) Object.assign(job, { state: 'failed', error: "This file looks empty or damaged, so we couldn't read it." })
+        if (job.state === 'failed') job.summary = { questionsAdded: 0, possibleDuplicates: 0, needsReview: 0, unreadable: 1 }
+        db.imports.push(job)
+        // Finish even if nobody polls, as the worker would.
+        setTimeout(() => {
+          const j = db.imports.find((x) => x.id === job.id)
+          if (j && (j.state === 'queued' || j.state === 'running')) {
+            j.state = 'done'
+            finishImport(j)
+            save()
+          }
+        }, 9000)
+        return job
+      })
+      save()
+      return HttpResponse.json({ imports: jobs.map(({ startedAt: _s, resultIds: _r, ...pub }) => pub) })
     }),
   ),
   http.get(
@@ -514,11 +515,10 @@ export const handlers = [
       await delay(150)
       const job = db.imports.find((j) => j.id === params.id)
       if (!job) return err(404, 'not_found', 'Import not found.')
-      if (job.state === 'queued' || job.state === 'reading') {
+      if (job.state === 'queued' || job.state === 'running') {
         const elapsed = Date.now() - job.startedAt
         const total = 3500 + (job.filename.length % 5) * 600
-        job.progress = Math.min(100, Math.round((elapsed / total) * 100))
-        job.state = job.progress < 100 ? 'reading' : 'done'
+        job.state = elapsed < 800 ? 'queued' : elapsed < total ? 'running' : 'done'
         if (job.state === 'done') finishImport(job)
         save()
       }
@@ -535,7 +535,19 @@ export const handlers = [
       return HttpResponse.json(
         [...db.papers]
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-          .map((p) => ({ ...livePaper(p), counts: paperCounts(livePaper(p)) })),
+          .map((p): PaperListItem => {
+            const lp = livePaper(p)
+            const c = paperCounts(lp)
+            return {
+              id: lp.id,
+              title: lp.title,
+              questionCount: lp.items.length,
+              verifiedCount: c.verified,
+              unverifiedCount: c.unverified + c.usedUnreviewed,
+              missingCount: c.missing,
+              updatedAt: lp.updatedAt,
+            }
+          }),
       )
     }),
   ),
@@ -556,8 +568,7 @@ export const handlers = [
       await wait()
       const p = db.papers.find((x) => x.id === params.id)
       if (!p) return err(404, 'not_found', 'This Paper no longer exists.')
-      const lp = livePaper(p)
-      return HttpResponse.json({ ...lp, questions: lp.items.map((i) => hydrate(getQuestion(i.questionId)!)) })
+      return HttpResponse.json(livePaper(p))
     }),
   ),
   http.put(
@@ -608,13 +619,14 @@ export const handlers = [
       const slug = p.title.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '')
       const qp = `${slug}-Question-Paper.doc`
       const ak = `${slug}-Answer-Key.doc`
-      db.files[qp] = wordFile(p.title, renderPaper(p, false))
-      db.files[ak] = wordFile(`${p.title} — Answer Key`, renderPaper(p, true))
+      db.files[qp] = wordFile(p.title, 'Question Paper', renderPaper(p, false))
+      db.files[ak] = wordFile(p.title, 'Answer Key', renderPaper(p, true))
       save()
-      return HttpResponse.json({ questionPaperUrl: A(`/files/${qp}`), answerKeyUrl: A(`/files/${ak}`) })
+      // Like the backend: file URLs are /files/{area}/{name} at the root, not under /api.
+      return HttpResponse.json({ questionPaperUrl: `/files/exports/${qp}`, answerKeyUrl: `/files/exports/${ak}` })
     }),
   ),
-  http.get(A('/files/:name'), ({ params }) => {
+  http.get('/files/exports/:name', ({ params }) => {
     const f = db.files[String(params.name)]
     if (!f) return err(404, 'not_found', 'File not found.')
     return new HttpResponse(f, {
@@ -699,7 +711,8 @@ function finishImport(job: (typeof db.imports)[number]) {
     const dupOf = liveQuestions().find((q) => /kohlrausch/i.test(q.body))
     const dq = createQuestion("What is Kohlrausch's law?", 'Electrochemistry', ['Conductance'])
     if (dupOf) db.duplicates.push({ id: newId('dup'), origin: 'import', newQuestionId: dq.id, candidateId: dupOf.id, state: 'pending' })
-    job.summary = { questionsAdded: 4, possibleDuplicates: dupOf ? 1 : 0, needsReview: 0 }
+    job.format = 'own'
+    job.summary = { questionsAdded: 4, possibleDuplicates: dupOf ? 1 : 0, needsReview: 0, unreadable: 0 }
   } else {
     // Some other format: the AI extracts items for review.
     for (const s of IMPORT_SAMPLES.slice(3)) {
@@ -711,11 +724,13 @@ function finishImport(job: (typeof db.imports)[number]) {
         answerMd: s.a,
         styleGuess: 'short' as const,
         ownCheckedWork: job.ownCheckedWork,
+        createdAt: now(),
         state: 'pending' as const,
       }
       db.importResults.push(r)
       job.resultIds.push(r.id)
     }
-    job.summary = { questionsAdded: 0, possibleDuplicates: 0, needsReview: 1 }
+    job.format = 'other'
+    job.summary = { questionsAdded: 0, possibleDuplicates: 0, needsReview: job.resultIds.length, unreadable: 0 }
   }
 }

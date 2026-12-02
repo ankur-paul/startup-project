@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   DndContext,
@@ -19,7 +20,8 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { ArrowLeft, Check, ChevronDown, Download, Eye, GripVertical, PanelRightOpen, Plus, Search, Sparkles, PenLine, Trash2, X } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
-import { invalidateBank, keys, queryClient, usePaper, useQuestions } from '@/lib/queries'
+import { invalidateBank, keys, queryClient, useQuestions } from '@/lib/queries'
+import { useExportPaper } from '@/lib/useExportPaper'
 import type { Answer, AnswerStyle, DisplayStatus, PaperItem, Question } from '@/lib/types'
 import { BUILT_IN_STYLES, cn, findAnswer, plural, STYLE_LABELS, styleKey, styleLabel } from '@/lib/utils'
 import { AnswerCard } from '@/components/AnswerCard'
@@ -39,89 +41,145 @@ const toRow = (i: PaperItem): Row => ({ ...i, key: `r${++rk}` })
 
 export function PaperBuilderPage() {
   const { id = '' } = useParams()
+  // A fresh builder per Paper, so nothing (rows, pending saves) carries over to the next one.
+  return <PaperBuilder key={id} id={id} />
+}
+
+function PaperBuilder({ id }: { id: string }) {
   const [params] = useSearchParams()
-  const paper = usePaper(id)
+  // Fetch on every open: the builder seeds its list from this once, then owns it and saves it.
+  const paper = useQuery({ queryKey: keys.paper(id), queryFn: () => api.paper(id), refetchOnMount: 'always' })
   const navigate = useNavigate()
   const toast = useToast()
 
   const [title, setTitle] = useState('')
   const [rows, setRows] = useState<Row[]>([])
-  const [questions, setQuestions] = useState<Record<string, Question>>({})
-  const [loadedId, setLoadedId] = useState<string | null>(null)
+  const [loaded, setLoaded] = useState(false)
   const [panelOpen, setPanelOpen] = useState(true)
   const [expanded, setExpanded] = useState<string | null>(null)
   const [flash, setFlash] = useState<Set<string>>(new Set())
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
-  const [exportDialog, setExportDialog] = useState<PaperItem[] | null>(null)
-  const [exporting, setExporting] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const dirty = useRef(false)
   const titleRef = useRef<HTMLInputElement>(null)
 
-  // Seed local state from the server once per Paper; afterwards the builder owns it and saves changes.
+  // Seed local state once, from the server's copy (not a cached one that may be out of date).
   useEffect(() => {
-    if (paper.data && loadedId !== id) {
+    if (!loaded && paper.isSuccess && !paper.isFetching) {
       setTitle(paper.data.title)
       setRows(paper.data.items.map(toRow))
-      setQuestions(Object.fromEntries(paper.data.questions.map((q) => [q.id, q])))
-      setLoadedId(id)
+      setLoaded(true)
       if (params.get('new')) setTimeout(() => titleRef.current?.select(), 50)
     }
-  }, [paper.data, id, loadedId, params])
+  }, [loaded, paper.isSuccess, paper.isFetching, paper.data, params])
 
-  // Autosave (debounced). Reordering is one PUT with the full list (backend PLAN §9).
-  useEffect(() => {
-    if (!dirty.current) return
-    setSaveState('saving')
-    const t = setTimeout(async () => {
-      try {
-        await api.updatePaper(id, {
-          title: title.trim() || 'Untitled Paper',
-          items: rows.map(({ questionId, answerStyle, customStyleName }) => ({ questionId, answerStyle, customStyleName })),
-        })
-        dirty.current = false
-        setSaveState('saved')
-        queryClient.invalidateQueries({ queryKey: keys.papers })
-      } catch {
-        setSaveState('error')
+  // The Questions come from GET /questions/:id, shared with the Question page's cache.
+  const questionIds = useMemo(() => [...new Set(rows.map((r) => r.questionId))], [rows])
+  const questionQueries = useQueries({
+    queries: questionIds.map((qid) => ({ queryKey: keys.question(qid), queryFn: () => api.question(qid) })),
+  })
+  const questions: Record<string, Question> = {}
+  const questionErrors: Record<string, unknown> = {}
+  questionIds.forEach((qid, i) => {
+    const r = questionQueries[i]
+    if (r?.data) questions[qid] = r.data
+    else if (r?.isError) questionErrors[qid] = r.error
+  })
+  const questionsLoading = questionQueries.some((r) => r.isPending)
+
+  // Autosave. `edits` counts local changes and `saved` is the count the server has; saves run one
+  // at a time, in order, each with the full list (reordering is one PUT, backend PLAN §9).
+  const edits = useRef(0)
+  const saved = useRef(0)
+  const chain = useRef<Promise<void>>(Promise.resolve())
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const latest = useRef({ title, rows })
+  latest.current = { title, rows }
+
+  /** Save now if anything changed. Resolves true once the server has every change. */
+  const flush = useCallback((): Promise<boolean> => {
+    clearTimeout(timer.current)
+    const v = edits.current
+    if (v > saved.current) {
+      const body = {
+        title: latest.current.title.trim() || 'Untitled Paper',
+        items: latest.current.rows.map(({ questionId, answerStyle, customStyleName }) => ({ questionId, answerStyle, customStyleName })),
       }
-    }, 450)
-    return () => clearTimeout(t)
-  }, [rows, title, id])
+      chain.current = chain.current.then(async () => {
+        if (saved.current >= v) return
+        try {
+          const fresh = await api.updatePaper(id, body)
+          saved.current = v
+          // Keep the cache in step, so reopening this Paper shows what was saved.
+          queryClient.setQueryData(keys.paper(id), fresh)
+          queryClient.invalidateQueries({ queryKey: keys.papers })
+          setSaveState(edits.current > saved.current ? 'saving' : 'saved')
+        } catch {
+          setSaveState('error')
+        }
+      })
+    }
+    return chain.current.then(() => saved.current >= edits.current)
+  }, [id])
+
+  useEffect(() => {
+    if (edits.current === saved.current) return
+    setSaveState('saving')
+    timer.current = setTimeout(flush, 450)
+    return () => clearTimeout(timer.current)
+  }, [rows, title, flush])
+
+  // Leaving the page saves what's still waiting; closing the tab first asks.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (edits.current > saved.current) e.preventDefault()
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => {
+      window.removeEventListener('beforeunload', warn)
+      void flush()
+    }
+  }, [flush])
+
+  /** For Export and Preview: wait for the last save; stop if it failed. */
+  const saveFirst = useCallback(async () => {
+    setSaveState((s) => (edits.current > saved.current ? 'saving' : s))
+    const ok = await flush()
+    if (!ok) toast({ message: "Couldn't save your last changes. Check your connection and try again.", tone: 'error' })
+    return ok
+  }, [flush, toast])
+
+  const exp = useExportPaper(id, { prepare: saveFirst })
 
   const change = (fn: (r: Row[]) => Row[]) => {
-    dirty.current = true
+    edits.current++
     setRows(fn)
   }
 
   const answerFor = (r: Row) => findAnswer(questions[r.questionId], r.answerStyle, r.customStyleName)
   const statusFor = (r: Row): DisplayStatus => answerFor(r)?.status ?? 'none'
 
-  const counts = useMemo(() => {
-    const c = { verified: 0, unverified: 0, used: 0, none: 0 }
-    for (const r of rows) {
-      const s = statusFor(r)
-      if (s === 'verified') c.verified++
-      else if (s === 'used_unreviewed') c.used++
-      else if (s === 'none') c.none++
-      else c.unverified++
-    }
-    return c
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, questions])
+  const counts = { verified: 0, unverified: 0, used: 0, none: 0 }
+  for (const r of rows) {
+    const s = statusFor(r)
+    if (s === 'verified') counts.verified++
+    else if (s === 'used_unreviewed') counts.used++
+    else if (s === 'none') counts.none++
+    else counts.unverified++
+  }
 
+  // Answer changes go into the shared Question cache; invalidateBank() then refetches it.
+  const updateQuestion = (qid: string, fn: (q: Question) => Question) =>
+    queryClient.setQueryData<Question>(keys.question(qid), (q) => (q ? fn(q) : q))
   const setAnswer = (a: Answer) =>
-    setQuestions((qs) => {
-      const q = qs[a.questionId]
-      if (!q) return qs
+    updateQuestion(a.questionId, (q) => {
       const exists = q.answers.some((x) => x.id === a.id)
-      return { ...qs, [q.id]: { ...q, answers: exists ? q.answers.map((x) => (x.id === a.id ? a : x)) : [...q.answers, a] } }
+      return { ...q, answers: exists ? q.answers.map((x) => (x.id === a.id ? a : x)) : [...q.answers, a] }
     })
 
   const addQuestion = (q: Question) => {
     const best = q.answers.find((a) => a.status === 'verified') ?? q.answers[0]
-    setQuestions((qs) => ({ ...qs, [q.id]: q }))
+    if (!queryClient.getQueryData(keys.question(q.id))) queryClient.setQueryData(keys.question(q.id), q)
     change((rs) => [...rs, toRow({ questionId: q.id, answerStyle: best?.style ?? 'short', customStyleName: best?.customStyleName })])
     toast({ message: 'Added to the Paper' })
   }
@@ -131,57 +189,6 @@ export function PaperBuilderPage() {
     const first = document.getElementById(`row-${keysToFlash[0]}`)
     first?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     setTimeout(() => setFlash(new Set()), 2600)
-  }
-
-  const exportNow = async (acceptUnverified: boolean) => {
-    setExporting(true)
-    try {
-      const res = await api.exportPaper(id, acceptUnverified)
-      setExportDialog(null)
-      // Exporting anyway turns those Answers into Used Unreviewed (the backend does it); refetch to show it.
-      await invalidateBank()
-      const fresh = await queryClient.fetchQuery({ queryKey: keys.paper(id), queryFn: () => api.paper(id) })
-      setQuestions(Object.fromEntries(fresh.questions.map((q) => [q.id, q])))
-      toast({
-        duration: 15000,
-        message: (
-          <span>
-            Exported.{' '}
-            <a href={res.questionPaperUrl} download className="font-semibold underline">
-              Question Paper
-            </a>{' '}
-            ·{' '}
-            <a href={res.answerKeyUrl} download className="font-semibold underline">
-              Answer Key
-            </a>
-          </span>
-        ),
-      })
-      for (const url of [res.questionPaperUrl, res.answerKeyUrl]) {
-        const a = document.createElement('a')
-        a.href = url
-        a.download = ''
-        a.click()
-      }
-    } catch (e) {
-      toast({ message: e instanceof ApiError ? e.message : 'Export failed. Try again.', tone: 'error' })
-    } finally {
-      setExporting(false)
-    }
-  }
-
-  const startExport = async () => {
-    if (dirty.current) await new Promise((r) => setTimeout(r, 500))
-    setExporting(true)
-    try {
-      const check = await api.exportCheck(id)
-      if (check.unverified.length === 0) await exportNow(false)
-      else setExportDialog(check.unverified)
-    } catch (e) {
-      toast({ message: e instanceof ApiError ? e.message : 'Could not check the Paper. Try again.', tone: 'error' })
-    } finally {
-      setExporting(false)
-    }
   }
 
   const sensors = useSensors(
@@ -194,7 +201,13 @@ export function PaperBuilderPage() {
     change((rs) => arrayMove(rs, rs.findIndex((r) => r.key === active.id), rs.findIndex((r) => r.key === over.id)))
   }
 
-  if (paper.isPending)
+  if (!loaded && paper.isError)
+    return (
+      <div className="px-8 py-8">
+        <ErrorState error={paper.error} onRetry={() => paper.refetch()} />
+      </div>
+    )
+  if (!loaded)
     return (
       <div className="space-y-3 px-8 py-8">
         <Skeleton className="h-8 w-80" />
@@ -203,14 +216,8 @@ export function PaperBuilderPage() {
         ))}
       </div>
     )
-  if (paper.isError)
-    return (
-      <div className="px-8 py-8">
-        <ErrorState error={paper.error} onRetry={() => paper.refetch()} />
-      </div>
-    )
-
   const inPaper = new Set(rows.map((r) => r.questionId))
+  const exportDialog = exp.unverified
 
   return (
     <div className="flex h-full flex-col">
@@ -222,7 +229,7 @@ export function PaperBuilderPage() {
           ref={titleRef}
           value={title}
           onChange={(e) => {
-            dirty.current = true
+            edits.current++
             setTitle(e.target.value)
           }}
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
@@ -268,6 +275,7 @@ export function PaperBuilderPage() {
                         row={r}
                         index={i}
                         question={questions[r.questionId]}
+                        questionError={questionErrors[r.questionId]}
                         answer={answerFor(r)}
                         status={statusFor(r)}
                         expanded={expanded === r.key}
@@ -286,10 +294,7 @@ export function PaperBuilderPage() {
                         }}
                         onAnswer={setAnswer}
                         onAnswerDeleted={(a) =>
-                          setQuestions((qs) => {
-                            const q = qs[a.questionId]
-                            return q ? { ...qs, [q.id]: { ...q, answers: q.answers.filter((x) => x.id !== a.id) } } : qs
-                          })
+                          updateQuestion(a.questionId, (q) => ({ ...q, answers: q.answers.filter((x) => x.id !== a.id) }))
                         }
                       />
                     ))}
@@ -305,7 +310,8 @@ export function PaperBuilderPage() {
       <footer className="flex shrink-0 flex-wrap items-center gap-3 border-t border-line bg-surface px-5 py-3">
         <p className="flex-1 text-sm">
           <span className="font-medium">{plural(rows.length, 'Question')}</span>
-          {rows.length > 0 && (
+          {rows.length > 0 && questionsLoading && <span className="text-muted"> · Loading…</span>}
+          {rows.length > 0 && !questionsLoading && (
             <span className="text-muted">
               {' '}
               · <span className="text-verified">{counts.verified} Verified</span>
@@ -328,27 +334,27 @@ export function PaperBuilderPage() {
         <Button onClick={() => setPreviewOpen(true)} disabled={!rows.length}>
           <Eye className="size-4" /> Preview
         </Button>
-        <Button variant="primary" onClick={startExport} loading={exporting && !exportDialog} disabled={!rows.length}>
-          {!(exporting && !exportDialog) && <Download className="size-4" />} Export
+        <Button variant="primary" onClick={exp.start} loading={exp.busy && !exp.unverified} disabled={!rows.length}>
+          {!(exp.busy && !exp.unverified) && <Download className="size-4" />} Export
         </Button>
       </footer>
 
       {exportDialog && (
         <Dialog
           open
-          onOpenChange={(o) => !o && setExportDialog(null)}
+          onOpenChange={(o) => !o && exp.dismiss()}
           title={`${plural(exportDialog.length, 'Answer')} in this Paper ${exportDialog.length === 1 ? "isn't" : "aren't"} verified yet.`}
           description="Students should only get Answers you've checked. If you export anyway, these are marked Used Unreviewed."
           footer={
             <>
-              <Button onClick={() => exportNow(true)} loading={exporting}>
+              <Button onClick={exp.exportAnyway} loading={exp.exporting}>
                 Export anyway
               </Button>
               <Button
                 variant="primary"
                 onClick={() => {
                   const ks = rows.filter((r) => exportDialog.some((u) => u.questionId === r.questionId)).map((r) => r.key)
-                  setExportDialog(null)
+                  exp.dismiss()
                   setTimeout(() => highlight(ks), 150)
                 }}
               >
@@ -368,7 +374,7 @@ export function PaperBuilderPage() {
                     type="button"
                     className="flex w-full items-center gap-3 py-2.5 text-left text-sm hover:text-accent"
                     onClick={() => {
-                      setExportDialog(null)
+                      exp.dismiss()
                       if (r) {
                         setExpanded(r.key)
                         setTimeout(() => highlight([r.key]), 150)
@@ -392,7 +398,16 @@ export function PaperBuilderPage() {
         </Dialog>
       )}
 
-      {previewOpen && <PreviewDialog paperId={id} rows={rows} statusFor={statusFor} onClose={() => setPreviewOpen(false)} />}
+      {previewOpen && (
+        <PreviewDialog
+          paperId={id}
+          title={title.trim() || 'Untitled Paper'}
+          rows={rows}
+          statusFor={statusFor}
+          saveFirst={saveFirst}
+          onClose={() => setPreviewOpen(false)}
+        />
+      )}
 
       <Dialog
         open={confirmDelete}
@@ -430,6 +445,7 @@ function SortableRow({
   row,
   index,
   question,
+  questionError,
   answer,
   status,
   expanded,
@@ -443,6 +459,7 @@ function SortableRow({
   row: Row
   index: number
   question?: Question
+  questionError?: unknown
   answer?: Answer
   status: DisplayStatus
   expanded: boolean
@@ -508,8 +525,12 @@ function SortableRow({
             <ChemText compact className={cn('text-[15px]', !expanded && 'line-clamp-2')}>
               {question.body}
             </ChemText>
-          ) : (
+          ) : questionError instanceof ApiError && questionError.status === 404 ? (
             <span className="text-sm text-muted">This Question is no longer in your bank.</span>
+          ) : questionError ? (
+            <span className="text-sm text-muted">Couldn't load this Question.</span>
+          ) : (
+            <Skeleton className="h-5 w-full max-w-md" />
           )}
         </button>
         <div className="flex shrink-0 items-center gap-2">
@@ -640,25 +661,37 @@ function AddPanel({ inPaper, onAdd, onClose }: { inPaper: Set<string>; onAdd: (q
 
 function PreviewDialog({
   paperId,
+  title,
   rows,
   statusFor,
+  saveFirst,
   onClose,
 }: {
   paperId: string
+  title: string
   rows: Row[]
   statusFor: (r: Row) => DisplayStatus
+  saveFirst: () => Promise<boolean>
   onClose: () => void
 }) {
   const [tab, setTab] = useState<'qp' | 'ak'>('qp')
   const [state, setState] = useState<{ html?: { questionPaperHtml: string; answerKeyHtml: string }; error?: unknown }>({})
-  const load = () => {
+  const load = useCallback(async () => {
     setState({})
-    api
-      .preview(paperId)
-      .then((html) => setState({ html }))
-      .catch((error) => setState({ error }))
-  }
-  useEffect(load, [paperId])
+    // The preview is built from the saved Paper, so save the last edits first.
+    if (!(await saveFirst())) {
+      setState({ error: new ApiError(0, 'not_saved', "Couldn't save your last changes, so the preview would be out of date.") })
+      return
+    }
+    try {
+      setState({ html: await api.preview(paperId) })
+    } catch (error) {
+      setState({ error })
+    }
+  }, [paperId, saveFirst])
+  useEffect(() => {
+    void load()
+  }, [load])
   return (
     <Dialog
       open
@@ -696,11 +729,16 @@ function PreviewDialog({
               <Skeleton className="h-4 w-[90%] bg-[#eee]" />
             </div>
           ) : (
-            <article
-              className="paper-doc mx-auto max-w-[640px] px-10 py-10 shadow-sm"
-              // HTML is produced by our backend's export pipeline (escaped there).
-              dangerouslySetInnerHTML={{ __html: tab === 'qp' ? state.html.questionPaperHtml : state.html.answerKeyHtml }}
-            />
+            <article className="paper-doc mx-auto max-w-[640px] px-10 py-10 shadow-sm">
+              <header className="doc-head">
+                <h1>{title}</h1>
+                <p>{tab === 'qp' ? 'Question Paper' : 'Answer Key'}</p>
+              </header>
+              <div
+                // HTML from the backend's export pipeline: Pandoc with raw HTML turned off.
+                dangerouslySetInnerHTML={{ __html: tab === 'qp' ? state.html.questionPaperHtml : state.html.answerKeyHtml }}
+              />
+            </article>
           )}
         </div>
         <aside className="w-[190px] shrink-0 max-md:w-full" aria-label="Answer status">

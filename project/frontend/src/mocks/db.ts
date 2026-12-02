@@ -4,10 +4,9 @@ import type {
   Answer,
   AnswerStyle,
   AnswerVersion,
-  ImportJob,
+  ImportStatus,
   ImportResult,
   Paper,
-  PaperListItem,
   Question,
   Settings,
   StoredMessage,
@@ -26,13 +25,13 @@ export interface MockDb {
   papers: Paper[]
   duplicates: {
     id: string
-    origin: 'chat' | 'import'
+    origin: 'chat' | 'import' // mock bookkeeping only; the API doesn't send it
     newQuestionId: string
     candidateId: string
     state: 'pending' | 'same' | 'different'
   }[]
   importResults: (ImportResult & { state: 'pending' | 'accepted' | 'discarded' })[]
-  imports: (ImportJob & { startedAt: number; resultIds: string[] })[]
+  imports: (ImportStatus & { startedAt: number; resultIds: string[] })[]
   conversations: {
     id: string
     title: string
@@ -48,7 +47,7 @@ export interface MockDb {
   seq: number
 }
 
-const KEY = 'copilot-mock-db-v1'
+const KEY = 'copilot-mock-db-v2' // v2: API shapes from PLAN §8 (T27)
 
 function load(): MockDb {
   const params = new URLSearchParams(location.search)
@@ -164,7 +163,15 @@ export function searchQuestions(query: string) {
 // ── verification state machine (mirrors backend PLAN §5) ─────────────────────
 
 export function pushVersion(a: Answer, author: AnswerVersion['author']) {
-  ;(db.versions[a.id] ??= []).push({ version: a.version, body: a.body, status: a.status, author, createdAt: a.updatedAt })
+  ;(db.versions[a.id] ??= []).push({
+    id: newId('v'),
+    version: a.version,
+    body: a.body,
+    status: a.status,
+    author,
+    webSources: a.webSources ?? [],
+    createdAt: a.updatedAt,
+  })
 }
 
 export function setStatus(a: Answer, to: VerificationStatus) {
@@ -216,7 +223,7 @@ export function guessChapter(text: string): string | undefined {
 
 // ── papers ──────────────────────────────────────────────────────────────────
 
-export function paperCounts(p: Paper): PaperListItem['counts'] {
+export function paperCounts(p: Paper) {
   const c = { verified: 0, unverified: 0, usedUnreviewed: 0, missing: 0 }
   for (const it of p.items) {
     const q = getQuestion(it.questionId)

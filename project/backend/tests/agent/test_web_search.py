@@ -57,6 +57,7 @@ async def test_request_includes_web_search_with_max_uses(
         "type": "web_search_20260209",
         "name": "web_search",
         "max_uses": get_settings().WEB_SEARCH_MAX_USES,
+        "allowed_callers": ["direct"],
     }
 
 
@@ -88,24 +89,10 @@ async def test_web_search_sends_status_and_the_draft_keeps_its_sources(
     assert stored[1]["content"][:2] == [search_call(), search_result()]
 
 
-async def test_search_from_code_also_shows_the_status(
-    db_session: AsyncSession,
-    teacher: Teacher,
-    conversation: Conversation,
-    fake_anthropic: FakeAnthropic,
-) -> None:
-    code = 'r = await web_search({"query": "HOCl pKa"})'
-    call = {
-        "type": "server_tool_use",
-        "id": "srvtoolu_c",
-        "name": "code_execution",
-        "input": {"code": code},
-    }
-    fake_anthropic.queue(reply(call, "Found it."))
-
-    events = await turn(db_session, teacher, conversation, QUESTION)
-
-    assert [e.text for e in events if isinstance(e, StatusEvent)] == [runner.SEARCHING_WEB]
+def test_web_search_runs_no_code() -> None:
+    # Dynamic filtering brings a code sandbox that can write files the app never shows (A31).
+    assert runner.web_search_tool()["allowed_callers"] == ["direct"]
+    assert "code_execution" not in runner.TOOL_STATUS
 
 
 async def test_preferred_sites_go_in_once_after_the_new_message(

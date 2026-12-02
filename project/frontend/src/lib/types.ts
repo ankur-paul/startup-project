@@ -1,6 +1,5 @@
-// API types. Section 8 of PLAN.md is the source; additions the frontend needed
-// are marked "frontend addition" and listed in README.md so the backend can
-// agree or push back.
+// API types. Section 8 of PLAN.md is the source, and the backend's copy is
+// backend/app/api/schemas.py. An optional field comes back as null when it has no value.
 
 export type VerificationStatus = 'verified' | 'unverified' | 'used_unreviewed'
 export type DisplayStatus = VerificationStatus | 'none'
@@ -40,7 +39,7 @@ export interface Question {
 export interface PaperItem {
   questionId: string
   answerStyle: AnswerStyle
-  customStyleName?: string // frontend addition: needed to pick a Custom style
+  customStyleName?: string
   answerId?: string
 }
 
@@ -51,21 +50,25 @@ export interface Paper {
   updatedAt: string
 }
 
-/** frontend addition: GET /papers/:id also returns the Questions it uses, to avoid N requests. */
-export interface PaperDetail extends Paper {
-  questions: Question[]
+/** GET /papers. `unverifiedCount` includes Used Unreviewed; `missingCount` is items with no Answer in their style. */
+export interface PaperListItem {
+  id: string
+  title: string
+  questionCount: number
+  verifiedCount: number
+  unverifiedCount: number
+  missingCount: number
+  updatedAt: string
 }
 
-/** frontend addition: GET /papers rows carry counts so the list can show "12 ✓ · 3 !". */
-export interface PaperListItem extends Paper {
-  counts: { verified: number; unverified: number; usedUnreviewed: number; missing: number }
-}
-
+/** GET /answers/:id/versions returns these oldest first. */
 export interface AnswerVersion {
+  id: string
   version: number
   body: string
-  status: VerificationStatus
+  status: VerificationStatus // the status this version last had
   author: 'teacher' | 'ai' | 'import'
+  webSources: WebSource[]
   createdAt: string
 }
 
@@ -81,14 +84,17 @@ export interface Settings {
 
 export interface ConversationSummary {
   id: string
-  title: string
+  /** The backend sends null until the first message. */
+  title: string | null
   updatedAt: string
+  /** What the backend sends instead of updatedAt (PLAN §8). */
+  createdAt?: string
 }
 
 /** frontend addition: a stored turn, replayed through the same renderer as live SSE events. */
 export interface StoredMessage {
   id: string
-  role: 'teacher' | 'assistant'
+  role: 'teacher' | 'user' | 'assistant' // the backend says `user` for the Teacher
   text: string
   events?: ChatEvent[]
 }
@@ -101,6 +107,7 @@ export interface PaperSummary {
   questions: number
   verified: number
   unverified: number
+  missing?: number
 }
 
 export type ChatEvent =
@@ -121,7 +128,6 @@ export interface AnswerToCheck {
 
 export interface PossibleDuplicate {
   id: string
-  origin: 'chat' | 'import'
   newQuestion: Question
   candidate: Question
 }
@@ -131,9 +137,10 @@ export interface ImportResult {
   importId: string
   filename: string
   questionMd: string
-  answerMd: string | null
+  answerMd?: string | null
   styleGuess: AnswerStyle
-  ownCheckedWork: boolean
+  ownCheckedWork: boolean // the tick the Teacher gave the file at Import
+  createdAt: string
 }
 
 export interface ReviewData {
@@ -146,16 +153,18 @@ export interface ImportSummary {
   questionsAdded: number
   possibleDuplicates: number
   needsReview: number
+  unreadable: number
 }
 
-export interface ImportJob {
+/** POST /imports → { imports: ImportStatus[] }; GET /imports/:id → ImportStatus. */
+export interface ImportStatus {
   id: string
   filename: string
   ownCheckedWork: boolean
-  state: 'queued' | 'reading' | 'done' | 'failed'
-  progress: number // 0–100, frontend addition
-  summary?: ImportSummary
-  error?: string
+  state: 'queued' | 'running' | 'done' | 'failed'
+  format?: 'own' | 'other' | null
+  summary?: ImportSummary | null
+  error?: string | null // why the file couldn't be read, in plain words
 }
 
 export interface QuestionFilters {

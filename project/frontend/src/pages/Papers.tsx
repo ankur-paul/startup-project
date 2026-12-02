@@ -64,7 +64,7 @@ export function PapersPage() {
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium">{p.title}</div>
                   <div className="mt-0.5 text-sm text-muted">
-                    {plural(p.items.length, 'Question')} <span aria-hidden>·</span> <StatusSummary p={p} />
+                    {plural(p.questionCount, 'Question')} <span aria-hidden>·</span> <StatusSummary p={p} />
                   </div>
                 </div>
                 <span className="shrink-0 text-sm text-muted">{formatDate(p.updatedAt)}</span>
@@ -77,24 +77,19 @@ export function PapersPage() {
   )
 }
 
-/** "12 ✓ · 3 !" — icon + count, with full words for screen readers. */
-export function StatusSummary({ p }: { p: Pick<PaperListItem, 'counts' | 'items'> }) {
-  const c = p.counts
-  const notOk = c.unverified + c.missing
-  if (!p.items.length) return <span>Empty</span>
+/** "12 ✓ · 3 !" — icon + count, with full words for screen readers. "!" is Unverified (including
+ *  Used Unreviewed) plus items with no Answer in their style. */
+export function StatusSummary({ p }: { p: PaperListItem }) {
+  const notOk = p.unverifiedCount + p.missingCount
+  if (!p.questionCount) return <span>Empty</span>
   return (
     <span className="inline-flex gap-2 tabular-nums">
-      <span className="text-verified" title={`${c.verified} Verified`}>
-        {c.verified} ✓<span className="sr-only"> Verified</span>
+      <span className="text-verified" title={`${p.verifiedCount} Verified`}>
+        {p.verifiedCount} ✓<span className="sr-only"> Verified</span>
       </span>
       {notOk > 0 && (
         <span className="text-unverified" title={`${notOk} not verified`}>
           {notOk} !<span className="sr-only"> not verified</span>
-        </span>
-      )}
-      {c.usedUnreviewed > 0 && (
-        <span className="text-used" title={`${c.usedUnreviewed} Used Unreviewed`}>
-          {c.usedUnreviewed} ⚠<span className="sr-only"> Used Unreviewed</span>
         </span>
       )}
     </span>

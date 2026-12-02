@@ -7,9 +7,9 @@ whose Scope says so, and mirror the change in frontend §8.
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
 from app.agent.models import MessageRole
@@ -117,12 +117,18 @@ class ConversationSummary(Schema):
 
 
 class ConversationMessage(Schema):
-    """A message for display: user and assistant text only, no system messages or tool blocks."""
+    """A message for display: the Teacher's message (`user`), or everything the assistant did
+    until the Teacher's next message (`assistant`). No system messages or tool blocks.
+
+    `events`: the chat stream events the assistant's turn showed, rebuilt from the stored tool calls
+    (`app/agent/replay.py`), each as `{"type": <SSE event name>, ...data}`.
+    """
 
     id: uuid.UUID
     role: MessageRole
     text: str
     created_at: datetime
+    events: list[dict[str, Any]] = []
 
 
 class Conversation(ConversationSummary):
@@ -132,8 +138,23 @@ class Conversation(ConversationSummary):
 class SendMessageRequest(Schema):
     text: str = Field(min_length=1)
 
+    @field_validator("text")
+    @classmethod
+    def _not_blank(cls, text: str) -> str:
+        # The API rejects a blank text block, and the stored message would break every later turn.
+        if not text.strip():
+            raise ValueError("Type a message first.")
+        return text
+
 
 # --- questions and answers ---
+
+
+class Tags(Schema):
+    """`GET /tags`: the chapters and topics in use, sorted."""
+
+    chapters: list[str]
+    topics: list[str]
 
 
 class UpdateQuestionTagsRequest(Schema):
@@ -201,6 +222,7 @@ class ImportResultOut(Schema):
     id: uuid.UUID
     import_id: uuid.UUID
     filename: str
+    own_checked_work: bool  # the Import's checkbox: accepting it makes the Answer Verified
     question_md: str
     answer_md: str | None = None
     style_guess: AnswerStyle

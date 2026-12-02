@@ -1,4 +1,4 @@
-"""Questions: search, detail, tags, delete, new Answers (`/questions`). T05, T09, T23.
+"""Questions: search, detail, tags, delete, new Answers (`/questions`, `/tags`). T05, T09, T23.
 
 Routes carry their full path; main.py includes this router with no prefix. No business logic here:
 routes call `TeacherBank` and serialise. Deleted and merged Questions answer 404.
@@ -10,8 +10,9 @@ from fastapi import APIRouter, Response
 
 from app.agent.drafting import draft_answer
 from app.api import schemas, serializers
-from app.api.schemas import AnswerStyle, VerificationStatus
+from app.api.schemas import AnswerStyle
 from app.auth.deps import Bank, CurrentAction
+from app.bank.search import StatusFilter
 from app.bank.service import UNSET, QuestionFilters
 from app.errors import AppError
 
@@ -23,19 +24,29 @@ SEARCH_LIMIT = 50
 @router.get("/questions", response_model=list[schemas.Question])
 async def list_questions(
     bank: Bank,
-    status: VerificationStatus | None = None,
+    status: StatusFilter | None = None,
     chapter: str | None = None,
     topic: str | None = None,
     style: AnswerStyle | None = None,
     q: str | None = None,
 ) -> list[schemas.Question]:
-    """With `q`: the best `SEARCH_LIMIT` matches, best first. Without: all of them, newest first."""
+    """With `q`: the best `SEARCH_LIMIT` matches, best first. Without: all of them, newest first.
+
+    `status=none`: Questions with no Answer (in `style`, if given).
+    """
     filters = QuestionFilters(status=status, chapter=chapter, topic=topic, style=style)
     if q is not None and q.strip():
         questions = await bank.search(q, SEARCH_LIMIT, filters)
     else:
         questions = await bank.list_questions(filters)
     return await serializers.questions_out(bank.session, questions)
+
+
+@router.get("/tags", response_model=schemas.Tags)
+async def tags(bank: Bank) -> schemas.Tags:
+    """The chapters and topics in use on the Teacher's live Questions, sorted: the Bank filters."""
+    chapters, topics = await bank.tags()
+    return schemas.Tags(chapters=chapters, topics=topics)
 
 
 @router.get("/questions/{question_id}", response_model=schemas.Question)
