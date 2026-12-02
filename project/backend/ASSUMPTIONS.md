@@ -140,7 +140,7 @@ picking Same or Different, the chat no longer ends on the `propose_match` result
 make the API reject every later request in that chat. So `POST /match-decisions` answers 409 `match_out_of_date`
 and changes nothing; the candidate stays pending.
 
-## Pass 7: chat review fixes, T27 (proposed 2026-12-02, not yet approved)
+## Pass 7: chat review fixes, T27 (approved 2026-12-02)
 
 **A31. Web search is called directly, with no code execution.** `web_search_20260209` defaults to
 `allowed_callers: ["code_execution_20260120"]` (dynamic filtering): the API gives the model a code execution
