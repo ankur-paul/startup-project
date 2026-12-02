@@ -5,9 +5,8 @@ import type {
   ChatEvent,
   Conversation,
   ConversationSummary,
-  ImportJob,
+  ImportStatus,
   Paper,
-  PaperDetail,
   PaperItem,
   PaperListItem,
   Question,
@@ -41,7 +40,10 @@ export function onSessionExpired(fn: SessionListener) {
   return () => sessionListeners.delete(fn)
 }
 
-async function toApiError(res: Response): Promise<ApiError> {
+// A 401 from these means a wrong password or no session yet, not a session that ended.
+const NO_SESSION_PATHS = new Set(['/auth/login', '/me'])
+
+async function toApiError(res: Response, path: string): Promise<ApiError> {
   let code = 'unknown'
   let message = 'Something went wrong. Please try again.'
   let data: unknown
@@ -53,7 +55,7 @@ async function toApiError(res: Response): Promise<ApiError> {
   } catch {
     /* not JSON */
   }
-  if (res.status === 401) {
+  if (res.status === 401 && !NO_SESSION_PATHS.has(path)) {
     message = 'Your session has ended. Please log in again.'
   }
   return new ApiError(res.status, code, message, data)
@@ -72,8 +74,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     throw new ApiError(0, 'network', "Can't reach the server. Check your connection and try again.")
   }
   if (!res.ok) {
-    const err = await toApiError(res)
-    if (res.status === 401 && path !== '/auth/login' && path !== '/me') sessionListeners.forEach((l) => l())
+    const err = await toApiError(res, path)
+    if (res.status === 401 && !NO_SESSION_PATHS.has(path)) sessionListeners.forEach((l) => l())
     throw err
   }
   if (res.status === 204) return undefined as T
@@ -95,7 +97,7 @@ async function stream(path: string, body: unknown, onEvent: (e: ChatEvent) => vo
     throw new ApiError(0, 'network', "Can't reach the server. Check your connection and try again.")
   }
   if (!res.ok) {
-    const err = await toApiError(res)
+    const err = await toApiError(res, path)
     if (res.status === 401) sessionListeners.forEach((l) => l())
     throw err
   }
@@ -116,7 +118,7 @@ export const api = {
   logout: () => request<void>('POST', '/auth/logout'),
   me: () => request<Teacher>('GET', '/me'),
   changePassword: (currentPassword: string, newPassword: string) =>
-    request<void>('POST', '/me/password', { currentPassword, newPassword }),
+    request<void>('POST', '/auth/password', { currentPassword, newPassword }),
 
   // Chat
   conversations: () => request<ConversationSummary[]>('GET', '/conversations'),
@@ -154,29 +156,33 @@ export const api = {
   unapprove: (id: string) => request<Answer>('POST', `/answers/${id}/unapprove`),
   revoke: (id: string) => request<Answer>('POST', `/answers/${id}/revoke`),
   deleteAnswer: (id: string) => request<void>('DELETE', `/answers/${id}`),
+  /** Oldest first: the last one is the current version. */
   versions: (id: string) => request<AnswerVersion[]>('GET', `/answers/${id}/versions`),
-  answer: (id: string) => request<Answer>('GET', `/answers/${id}`),
 
   // Review
   review: () => request<ReviewData>('GET', '/review'),
   acceptImportResult: (id: string, edits: { questionMd: string; answerMd: string | null }) =>
-    request<void>('POST', `/import-results/${id}/accept`, edits),
+    request<{ question: Question }>('POST', `/import-results/${id}/accept`, edits),
   discardImportResult: (id: string) => request<void>('POST', `/import-results/${id}/discard`),
 
   // Import
-  startImport: (file: File, ownCheckedWork: boolean) => {
+  /** Multipart: `files` and `ownCheckedWork` repeated in the same order, one flag per file. */
+  startImports: (files: { file: File; ownCheckedWork: boolean }[]) => {
     const fd = new FormData()
-    fd.append('file', file)
-    fd.append('ownCheckedWork', String(ownCheckedWork))
-    return request<ImportJob>('POST', '/imports', fd)
+    for (const f of files) {
+      fd.append('files', f.file)
+      fd.append('ownCheckedWork', String(f.ownCheckedWork))
+    }
+    return request<{ imports: ImportStatus[] }>('POST', '/imports', fd)
   },
-  importJob: (id: string) => request<ImportJob>('GET', `/imports/${id}`),
+  importStatus: (id: string) => request<ImportStatus>('GET', `/imports/${id}`),
 
   // Papers
   papers: () => request<PaperListItem[]>('GET', '/papers'),
   createPaper: (title: string) => request<Paper>('POST', '/papers', { title, items: [] }),
-  paper: (id: string) => request<PaperDetail>('GET', `/papers/${id}`),
-  updatePaper: (id: string, data: { title: string; items: PaperItem[] }) => request<Paper>('PUT', `/papers/${id}`, data),
+  paper: (id: string) => request<Paper>('GET', `/papers/${id}`),
+  updatePaper: (id: string, data: { title: string; items: Pick<PaperItem, 'questionId' | 'answerStyle' | 'customStyleName'>[] }) =>
+    request<Paper>('PUT', `/papers/${id}`, data),
   deletePaper: (id: string) => request<void>('DELETE', `/papers/${id}`),
   exportCheck: (id: string) => request<{ unverified: PaperItem[] }>('GET', `/papers/${id}/export-check`),
   exportPaper: (id: string, acceptUnverified: boolean) =>

@@ -4,8 +4,9 @@ import { App } from './App'
 import './index.css'
 
 async function start() {
-  // Build the whole UI before the backend exists (PLAN §7). Set VITE_USE_MOCKS=false to use the real API.
-  if (import.meta.env.VITE_USE_MOCKS !== 'false') {
+  // The mock backend (MSW, PLAN §7) runs only when asked for: VITE_USE_MOCKS=true. Without it the
+  // app talks to the real API, so a production build can never run on fake data.
+  if (import.meta.env.VITE_USE_MOCKS === 'true') {
     const { worker } = await import('./mocks/browser')
     await worker.start({
       onUnhandledRequest: (req, print) => {

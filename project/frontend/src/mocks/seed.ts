@@ -336,13 +336,15 @@ export function buildSeed(empty = false): MockDb {
     const author = a.source === 'teacher' ? 'teacher' : a.source === 'import' ? 'import' : 'ai'
     versions[ans.id] = [
       ...(a.priorVersions ?? []).map((body, i) => ({
+        id: id('v'),
         version: i + 1,
         body,
         status: 'unverified' as const,
         author: 'ai' as const,
+        webSources: [],
         createdAt: ago((a.days ?? 1) + 3 - i),
       })),
-      { version: ans.version, body: a.body, status: a.status, author, createdAt: ans.updatedAt },
+      { id: id('v'), version: ans.version, body: a.body, status: a.status, author, webSources: a.webSources ?? [], createdAt: ans.updatedAt },
     ]
     if (a.key) answerByKey[a.key] = ans
     return ans
@@ -416,6 +418,7 @@ export function buildSeed(empty = false): MockDb {
             'Molarity ($M$) is the number of moles of solute per litre of **solution**: $M = \\dfrac{n_{solute}}{V_{solution}(\\text{L})}$. Molality ($m$) is moles of solute per kilogram of **solvent**. Molarity changes with temperature; molality does not.',
           styleGuess: 'short',
           ownCheckedWork: true,
+          createdAt: ago(1),
           state: 'pending',
         },
         {
@@ -426,6 +429,7 @@ export function buildSeed(empty = false): MockDb {
           answerMd: 'Molar mass of \\ce{CO2} = 12 + 2(16) = 44 g mol⁻¹. Moles = 22 / 44 = **0.5 mol**.',
           styleGuess: 'step_by_step',
           ownCheckedWork: true,
+          createdAt: ago(1),
           state: 'pending',
         },
         {
@@ -436,6 +440,7 @@ export function buildSeed(empty = false): MockDb {
           answerMd: null,
           styleGuess: 'short',
           ownCheckedWork: true,
+          createdAt: ago(1),
           state: 'pending',
         },
       ]

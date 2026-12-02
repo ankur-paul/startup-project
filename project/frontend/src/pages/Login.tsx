@@ -75,7 +75,7 @@ export function LoginPage() {
             Log in
           </Button>
         </div>
-        {import.meta.env.VITE_USE_MOCKS !== 'false' && (
+        {import.meta.env.VITE_USE_MOCKS === 'true' && (
           <p className="mt-6 border-t border-line pt-4 text-xs text-muted">
             Mock mode — the demo login is in <code>project/frontend/README.md</code>.
           </p>

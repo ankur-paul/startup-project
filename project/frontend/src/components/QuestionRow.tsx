@@ -9,12 +9,15 @@ import { StatusBadge } from './StatusBadge'
 export function QuestionRow({
   question,
   to,
+  state,
   onClick,
   trailing,
   className,
 }: {
   question: Question
   to?: string
+  /** Router state for the link, e.g. where the Bank was, for the Question page's Back link. */
+  state?: unknown
   onClick?: () => void
   trailing?: ReactNode
   className?: string
@@ -41,7 +44,7 @@ export function QuestionRow({
   return (
     <div className="flex items-center gap-2">
       {to ? (
-        <Link to={to} className={cn(cls, 'flex-1')}>
+        <Link to={to} state={state} className={cn(cls, 'flex-1')}>
           {inner}
         </Link>
       ) : (

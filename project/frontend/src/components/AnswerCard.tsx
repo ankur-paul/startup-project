@@ -350,6 +350,8 @@ function VersionHistory({ answer, onClose }: { answer: Answer; onClose: () => vo
   })
   const [selected, setSelected] = useState<number | null>(null)
   const current = data?.find((v) => v.version === selected)
+  // The API sends oldest first; show the newest at the top.
+  const newestFirst = data ? [...data].sort((a, b) => b.version - a.version) : undefined
   return (
     <Dialog
       open
@@ -384,7 +386,7 @@ function VersionHistory({ answer, onClose }: { answer: Answer; onClose: () => vo
         </div>
       ) : (
         <ol className="divide-y divide-line">
-          {data?.map((v, i) => (
+          {newestFirst?.map((v) => (
             <li key={v.version}>
               <button
                 type="button"
@@ -396,7 +398,7 @@ function VersionHistory({ answer, onClose }: { answer: Answer; onClose: () => vo
                 <span className="flex-1 text-sm text-muted">
                   {v.author === 'teacher' ? 'You' : v.author === 'import' ? 'Import' : 'AI'} · {formatDate(v.createdAt)}
                 </span>
-                {i === 0 && <span className="text-xs text-muted">Current</span>}
+                {v.version === answer.version && <span className="text-xs text-muted">Current</span>}
               </button>
             </li>
           ))}
@@ -407,11 +409,14 @@ function VersionHistory({ answer, onClose }: { answer: Answer; onClose: () => vo
 }
 
 function ComparePanel({ answer, onClose }: { answer: Answer; onClose: () => void }) {
-  const { data: original, isLoading } = useQuery({
-    queryKey: ['answer', answer.derivedFromAnswerId],
-    queryFn: () => api.answer(answer.derivedFromAnswerId!),
+  // The original's text is the last of its versions (oldest first), from the same endpoint and
+  // cache as Version history. There is no GET /answers/:id.
+  const originalId = answer.derivedFromAnswerId!
+  const { data: versions, isLoading, error, refetch } = useQuery({
+    queryKey: keys.versions(originalId),
+    queryFn: () => api.versions(originalId),
   })
-  const { data: origQ } = useQuestion(original?.questionId)
+  const original = versions?.length ? versions[versions.length - 1] : undefined
   const parts = original ? diffWords(original.body, answer.body) : []
   return (
     <Dialog
@@ -422,17 +427,29 @@ function ComparePanel({ answer, onClose }: { answer: Answer; onClose: () => void
       description="The AI adapted one of your Verified Answers. Check every change before you approve."
     >
       {isLoading && <p className="text-sm text-muted">Loading…</p>}
+      {error && (
+        <p role="alert" className="text-sm text-muted">
+          {error instanceof ApiError && error.status === 404 ? (
+            'The original Answer is no longer in your bank, so there is nothing to compare with.'
+          ) : (
+            <>
+              Could not load the original Answer.{' '}
+              <button className="text-accent underline" onClick={() => refetch()}>
+                Try again
+              </button>
+            </>
+          )}
+        </p>
+      )}
       {original && (
         <div className="space-y-5">
           <section>
             <h3 className="mb-1.5 text-xs font-medium text-muted uppercase">Original</h3>
-            {origQ && (
-              <Link to={`/bank/questions/${origQ.id}`} className="mb-2 block text-sm text-accent hover:underline" onClick={onClose}>
-                <ChemText inline compact className="inline font-sans text-sm">{origQ.body}</ChemText>
-              </Link>
-            )}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 text-sm text-muted">
               <StatusBadge status={original.status} size="sm" />
+              <span>
+                Version {original.version} · {formatDate(original.createdAt)}
+              </span>
             </div>
           </section>
           <section>

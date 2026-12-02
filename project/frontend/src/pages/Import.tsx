@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 import { AlertCircle, CheckCircle2, FileText, Loader2, UploadCloud } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
 import { invalidateBank } from '@/lib/queries'
-import type { ImportJob } from '@/lib/types'
+import type { ImportStatus } from '@/lib/types'
 import { cn, plural } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -13,7 +13,7 @@ interface Entry {
   key: string
   file: File
   own: boolean
-  job?: ImportJob
+  job?: ImportStatus
   error?: string
 }
 
@@ -44,31 +44,32 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
 
   const update = (key: string, patch: Partial<Entry>) => setEntries((es) => es.map((e) => (e.key === key ? { ...e, ...patch } : e)))
 
-  // Poll each running job until it's done.
+  // Poll each file until the worker has read it.
   useEffect(() => {
-    const running = entries.filter((e) => e.job && (e.job.state === 'queued' || e.job.state === 'reading'))
+    const running = entries.filter((e) => !e.error && e.job && (e.job.state === 'queued' || e.job.state === 'running'))
     if (!running.length) return
     const t = setTimeout(async () => {
       for (const e of running) {
         try {
-          const job = await api.importJob(e.job!.id)
+          const job = await api.importStatus(e.job!.id)
           update(e.key, { job })
           if (job.state === 'done') invalidateBank()
         } catch (err) {
           update(e.key, { error: err instanceof ApiError ? err.message : 'Lost track of this import.' })
         }
       }
-    }, 700)
+    }, 1000)
     return () => clearTimeout(t)
   }, [entries])
 
+  // One request per file, so a file that's refused (too large, say) doesn't stop the others.
   const start = async () => {
     setStarted(true)
     await Promise.all(
       entries.map(async (e) => {
         try {
-          const job = await api.startImport(e.file, e.own)
-          update(e.key, { job })
+          const { imports } = await api.startImports([{ file: e.file, ownCheckedWork: e.own }])
+          update(e.key, { job: imports[0] })
         } catch (err) {
           update(e.key, { error: err instanceof ApiError ? err.message : 'Could not upload this file.' })
         }
@@ -85,10 +86,11 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             added: t.added + s.questionsAdded,
             dupes: t.dupes + s.possibleDuplicates,
             review: t.review + s.needsReview,
+            unreadable: t.unreadable + s.unreadable,
           }
         : t
     },
-    { added: 0, dupes: 0, review: 0 },
+    { added: 0, dupes: 0, review: 0, unreadable: 0 },
   )
   const toReview = totals.dupes + totals.review
 
@@ -215,6 +217,7 @@ export function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           {plural(totals.added, 'Question')} added
           {totals.dupes > 0 && ` · ${plural(totals.dupes, 'possible duplicate')}`}
           {totals.review > 0 && ` · ${plural(totals.review, 'item')} ${totals.review === 1 ? 'needs' : 'need'} your review`}
+          {totals.unreadable > 0 && ` · ${plural(totals.unreadable, 'file')} couldn't be read`}
         </p>
       )}
     </Dialog>
@@ -228,39 +231,44 @@ function JobLine({ entry: e }: { entry: Entry }) {
         <AlertCircle className="size-3.5" /> {e.error ?? e.job?.error ?? "We couldn't read this file."}
       </div>
     )
-  if (!e.job || e.job.state === 'queued')
+  if (!e.job)
     return (
       <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
         <Loader2 className="size-3.5 animate-spin" /> Uploading…
       </div>
     )
-  if (e.job.state === 'reading')
+  if (e.job.state === 'queued')
+    return (
+      <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+        <Loader2 className="size-3.5 animate-spin" /> Waiting to be read…
+      </div>
+    )
+  if (e.job.state === 'running')
     return (
       <div className="mt-1.5 flex items-center gap-2">
         <div
           className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2"
           role="progressbar"
-          aria-valuenow={e.job.progress}
-          aria-valuemin={0}
-          aria-valuemax={100}
           aria-label={`Reading ${e.file.name}`}
         >
-          <div className="h-full rounded-full bg-accent transition-[width] duration-500" style={{ width: `${e.job.progress}%` }} />
+          <div className="import-indeterminate h-full w-1/3 rounded-full bg-accent" />
         </div>
-        <span className="w-9 text-right text-xs text-muted tabular-nums">{e.job.progress}%</span>
+        <span className="text-xs text-muted">Reading…</span>
       </div>
     )
-  const s = e.job.summary!
+  const s = e.job.summary
   return (
     <div className="mt-1 flex items-center gap-1.5 text-xs text-muted">
       <CheckCircle2 className="size-3.5 text-verified" />
-      {[
-        `${plural(s.questionsAdded, 'Question')} added`,
-        s.possibleDuplicates > 0 && plural(s.possibleDuplicates, 'possible duplicate'),
-        s.needsReview > 0 && `${plural(s.needsReview, 'item')} to review`,
-      ]
-        .filter(Boolean)
-        .join(' · ')}
+      {s
+        ? [
+            `${plural(s.questionsAdded, 'Question')} added`,
+            s.possibleDuplicates > 0 && plural(s.possibleDuplicates, 'possible duplicate'),
+            s.needsReview > 0 && `${plural(s.needsReview, 'item')} to review`,
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        : 'Done'}
     </div>
   )
 }
