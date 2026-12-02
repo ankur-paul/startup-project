@@ -54,8 +54,8 @@ Body = Annotated[str, Field(min_length=1)]
 
 MATCH_PROPOSED = "Wait for the Teacher's decision. End your turn now without drafting."
 PAPER_CREATED_NOTE = (
-    "The Teacher sees this Paper as a card in the chat. Export on the Paper gives the question "
-    "paper and the answer key as Word files. You can't make or attach files."
+    "The Teacher sees this Paper as a card in the chat. Download on the card gives the question "
+    "paper and the answer key as Word or PDF files. You can't make or attach files."
 )
 
 

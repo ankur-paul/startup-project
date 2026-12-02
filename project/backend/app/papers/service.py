@@ -12,6 +12,8 @@ import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
+from typing import Literal
 
 from sqlalchemy import ColumnElement, and_, case, func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,10 +22,12 @@ from app.bank import verification
 from app.bank.models import Answer, AnswerStyle, AnswerVersion, Question, VerificationStatus
 from app.bank.verification import VerificationEventKind
 from app.errors import AppError
-from app.papers import docx_export
+from app.papers import docx_export, pdf
 from app.papers.docx_export import ExportItem
 from app.papers.models import Paper, PaperExport, PaperItem
 from app.storage import file_url, storage_path
+
+ExportFormat = Literal["docx", "pdf"]
 
 
 @dataclass(frozen=True)
@@ -161,8 +165,12 @@ class PaperService:
         """Items whose Answer in the chosen style is missing or not `verified`, in Paper order."""
         return [r.item for r in await self.resolve_items(paper_id) if r.needs_check]
 
-    async def export(self, paper_id: uuid.UUID, accept_unverified: bool) -> ExportFiles:
+    async def export(
+        self, paper_id: uuid.UUID, accept_unverified: bool, fmt: ExportFormat = "docx"
+    ) -> ExportFiles:
         """Write the Question Paper and the Answer Key under `exports/` (§9 steps 1–6).
+
+        `fmt` "pdf": the Word files are converted to PDF (T28) and only the PDFs are kept.
 
         If any item is in the export check (an Answer not Verified, or none in the chosen style)
         and `accept_unverified` is false: 409 `unverified_items`, nothing written. Otherwise each
@@ -180,13 +188,20 @@ class PaperService:
         stem = f"{_slug(paper.title)}-{uuid.uuid4().hex[:8]}"
         names = {kind: f"{stem}-{kind.replace('_', '-')}.docx" for kind in docx_export.SUBTITLES}
         paths = {kind: storage_path("exports", name) for kind, name in names.items()}
+        written = list(paths.values())
         try:
             for kind, path in paths.items():
                 md = docx_export.build_markdown(items, kind)
                 await asyncio.to_thread(docx_export.render_docx, md, path, paper.title, kind)
+            if fmt == "pdf":
+                written += [path.with_suffix(".pdf") for path in paths.values()]
+                await asyncio.to_thread(pdf.convert_to_pdf, list(paths.values()))
+                for path in paths.values():
+                    path.unlink()
+                names = {kind: Path(name).with_suffix(".pdf").name for kind, name in names.items()}
             await self._record_export(paper, resolved, versions, names)
         except BaseException:
-            for path in paths.values():
+            for path in written:
                 path.unlink(missing_ok=True)
             raise
         return ExportFiles(

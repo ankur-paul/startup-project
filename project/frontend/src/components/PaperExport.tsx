@@ -1,5 +1,4 @@
 import { Link } from 'react-router'
-import { Download } from 'lucide-react'
 import { useQuestion } from '@/lib/queries'
 import { useExportPaper } from '@/lib/useExportPaper'
 import type { DisplayStatus, PaperItem } from '@/lib/types'
@@ -7,6 +6,7 @@ import { plural } from '@/lib/utils'
 import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
 import { ChemText } from './ChemText'
+import { ExportMenu } from './ExportMenu'
 import { StatusBadge } from './StatusBadge'
 
 /**
@@ -21,9 +21,7 @@ export function PaperExportButton({ paperId }: { paperId: string }) {
 
   return (
     <>
-      <Button size="sm" onClick={exp.start} loading={exp.busy && !unverified}>
-        {!(exp.busy && !unverified) && <Download className="size-3.5" />} Download
-      </Button>
+      <ExportMenu size="sm" label="Download" onPick={exp.start} busy={exp.busy && !unverified} />
       {unverified && (
         <Dialog
           open

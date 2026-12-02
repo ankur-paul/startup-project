@@ -1,14 +1,14 @@
-import { createElement, useState } from 'react'
+import { createElement, useRef, useState } from 'react'
 import { api, ApiError } from './api'
 import { invalidateBank } from './queries'
-import type { PaperItem } from './types'
+import type { ExportFormat, PaperItem } from './types'
 import { useToast } from '@/components/Toast'
 
 /**
- * Export a Paper to its two Word files (PLAN §5.4): check for Answers that aren't Verified, ask
- * about them, export, download both files.
+ * Export a Paper to its two files, Word or PDF (PLAN §5.4, T28): check for Answers that aren't
+ * Verified, ask about them, export, download both files.
  *
- * `start()` runs the export check and exports at once when every Answer is Verified. Otherwise it
+ * `start(format)` runs the export check and exports at once when every Answer is Verified. Otherwise it
  * fills `unverified`, and the caller shows its dialog: `exportAnyway()` exports and turns those
  * Answers into Used Unreviewed, `dismiss()` closes it.
  *
@@ -20,6 +20,8 @@ export function useExportPaper(paperId: string, opts?: { prepare?: () => Promise
   const [checking, setChecking] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [unverified, setUnverified] = useState<PaperItem[] | null>(null)
+  // The format picked in `start()`, kept for "Export anyway".
+  const format = useRef<ExportFormat>('docx')
 
   const fail = (e: unknown, fallback: string) =>
     toast({ message: e instanceof ApiError ? e.message : fallback, tone: 'error' })
@@ -27,7 +29,7 @@ export function useExportPaper(paperId: string, opts?: { prepare?: () => Promise
   const exportNow = async (acceptUnverified: boolean) => {
     setExporting(true)
     try {
-      const res = await api.exportPaper(paperId, acceptUnverified)
+      const res = await api.exportPaper(paperId, acceptUnverified, format.current)
       setUnverified(null)
       // Exporting anyway turns those Answers into Used Unreviewed (the backend does it); refetch to show it.
       invalidateBank()
@@ -64,7 +66,8 @@ export function useExportPaper(paperId: string, opts?: { prepare?: () => Promise
     }
   }
 
-  const start = async () => {
+  const start = async (fmt: ExportFormat = 'docx') => {
+    format.current = fmt
     setChecking(true)
     try {
       if (opts?.prepare && !(await opts.prepare())) return

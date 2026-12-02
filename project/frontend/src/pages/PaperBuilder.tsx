@@ -18,10 +18,11 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowLeft, Check, ChevronDown, Download, Eye, GripVertical, PanelRightOpen, Plus, Search, Sparkles, PenLine, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, Eye, GripVertical, PanelRightOpen, Plus, Search, Sparkles, PenLine, Trash2, X } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
 import { invalidateBank, keys, queryClient, useQuestions } from '@/lib/queries'
 import { useExportPaper } from '@/lib/useExportPaper'
+import { ExportMenu } from '@/components/ExportMenu'
 import type { Answer, AnswerStyle, DisplayStatus, PaperItem, Question } from '@/lib/types'
 import { BUILT_IN_STYLES, cn, findAnswer, plural, STYLE_LABELS, styleKey, styleLabel } from '@/lib/utils'
 import { AnswerCard } from '@/components/AnswerCard'
@@ -334,9 +335,13 @@ function PaperBuilder({ id }: { id: string }) {
         <Button onClick={() => setPreviewOpen(true)} disabled={!rows.length}>
           <Eye className="size-4" /> Preview
         </Button>
-        <Button variant="primary" onClick={exp.start} loading={exp.busy && !exp.unverified} disabled={!rows.length}>
-          {!(exp.busy && !exp.unverified) && <Download className="size-4" />} Export
-        </Button>
+        <ExportMenu
+          variant="primary"
+          label="Export"
+          onPick={exp.start}
+          busy={exp.busy && !exp.unverified}
+          disabled={!rows.length}
+        />
       </footer>
 
       {exportDialog && (

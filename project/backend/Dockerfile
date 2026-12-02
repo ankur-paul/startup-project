@@ -1,8 +1,9 @@
-# Dev image: Python 3.12, Pandoc, and the locked dependencies. T26 builds the production image.
+# Dev image: Python 3.12, Pandoc, LibreOffice Writer (PDF export, T28) and the locked dependencies. T26 builds the
+# production image.
 FROM docker.io/library/python:3.12-slim
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends pandoc \
+    && apt-get install -y --no-install-recommends pandoc libreoffice-writer-nogui libreoffice-math-nogui fonts-liberation2 fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:0.12.6 /uv /uvx /bin/
