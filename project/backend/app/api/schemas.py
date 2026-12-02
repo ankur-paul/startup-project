@@ -177,6 +177,7 @@ class MatchDecisionRequest(Schema):
     new_question_id: uuid.UUID
     candidate_question_id: uuid.UUID
     decision: Literal["same", "different"]
+    conversation_id: uuid.UUID | None = None  # required for a Match proposed in chat (T20)
 
 
 class MatchDecisionResponse(Schema):

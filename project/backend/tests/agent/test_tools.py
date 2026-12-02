@@ -64,6 +64,7 @@ def test_tools_in_order(tools: dict[str, Any]) -> None:
         "search_bank",
         "get_question",
         "save_question",
+        "propose_match",
         "add_draft_answer",
         "revise_draft_answer",
         "build_paper",

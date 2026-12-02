@@ -82,6 +82,11 @@ async def test_no_agent_bank_method_moves_an_answer_to_verified(
         await agent_bank.build_paper("SN2 test", [ItemIn(question.id, AnswerStyle.short)])
         await agent_bank.build_paper("SN2 drafts", [ItemIn(question.id, AnswerStyle.detailed)])
 
+    async def propose_match() -> None:
+        # Only a pending candidate: the Verified Answer stays on its Question, nothing merges.
+        new = await agent_bank.save_question("Explain the SN2 mechanism, please.")
+        await agent_bank.propose_match(new.id, question.id)
+
     cases: dict[str, Callable[[], Awaitable[None]]] = {
         "save_question": save_question,
         "get_question": get_question,
@@ -89,6 +94,7 @@ async def test_no_agent_bank_method_moves_an_answer_to_verified(
         "add_draft_answer": add_draft_answer,
         "revise_draft_answer": revise_draft_answer,
         "build_paper": build_paper,
+        "propose_match": propose_match,  # last: its new Question would show up in `search`
     }
     assert set(cases) == _public_methods(AgentBank), "add a case for the new AgentBank method"
 

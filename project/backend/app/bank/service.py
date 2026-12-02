@@ -2,9 +2,9 @@
 
 - `TeacherBank`: everything. Every write takes a `TeacherAction`, which only the authenticated HTTP
   dependency can issue.
-- `AgentBank`: what the chat agent may do. It reads, saves Questions, adds or revises Unverified
-  drafts and builds Papers. It has no method that can make an Answer Verified, and the agent's
-  tools only ever get an `AgentBank`.
+- `AgentBank`: what the chat agent may do. It reads, saves Questions, proposes a Match for the
+  Teacher to decide, adds or revises Unverified drafts and builds Papers. It has no method that
+  can make an Answer Verified, and the agent's tools only ever get an `AgentBank`.
 
 Both classes are thin: the writes are the module functions below, and every status change goes
 through `verification.apply`, which needs a `TeacherAction` for any event the Teacher makes.
@@ -25,6 +25,7 @@ from app.bank.models import (
     AnswerStyle,
     AnswerVersion,
     DuplicateCandidate,
+    DuplicateOrigin,
     DuplicateState,
     Question,
     QuestionLink,
@@ -321,6 +322,36 @@ class AgentBank:
         return await _create_question(
             self.session, self.teacher_id, body_md, QuestionOrigin.chat, chapter, topics
         )
+
+    async def propose_match(
+        self, new_id: uuid.UUID, candidate_id: uuid.UUID
+    ) -> tuple[DuplicateCandidate, Question]:
+        """A pending chat `duplicate_candidate` for the Teacher to decide (T20). Decides nothing:
+        only the Teacher's Same merges. Proposing the same pair again returns the pending one.
+        Returns it with the candidate Question.
+        """
+        if new_id == candidate_id:
+            raise AppError(422, "validation_error", "A Question can't match itself.")
+        new = await _live_question(self.session, self.teacher_id, new_id)
+        candidate = await _live_question(self.session, self.teacher_id, candidate_id)
+        pending = await self.session.scalar(
+            select(DuplicateCandidate).where(
+                DuplicateCandidate.new_question_id == new.id,
+                DuplicateCandidate.candidate_question_id == candidate.id,
+                DuplicateCandidate.state == DuplicateState.pending,
+            )
+        )
+        if pending is None:
+            pending = DuplicateCandidate(
+                teacher_id=self.teacher_id,
+                new_question_id=new.id,
+                candidate_question_id=candidate.id,
+                origin=DuplicateOrigin.chat,
+                state=DuplicateState.pending,
+            )
+            self.session.add(pending)
+            await self.session.flush()
+        return pending, candidate
 
     async def add_draft_answer(
         self,

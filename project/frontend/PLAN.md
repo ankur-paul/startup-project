@@ -333,7 +333,7 @@ interface Paper { id: string; title: string; items: PaperItem[]; updatedAt: stri
 | `POST /answers/:id/approve`, `POST /answers/:id/revoke` | Explicit Teacher actions only |
 | `POST /answers/:id/unapprove` | The Undo after Approve |
 | `GET /answers/:id/versions` | Version history |
-| `POST /match-decisions` | `{ newQuestionId, candidateQuestionId, decision: "same" \| "different" }` |
+| `POST /match-decisions` | `{ newQuestionId, candidateQuestionId, decision: "same" \| "different", conversationId? }`. From a chat MatchPrompt, send `conversationId`: the reply is an **SSE stream** like a message's |
 | `GET /review` | `{ answersToCheck, possibleDuplicates, importResults }`, each a list |
 | `POST /imports` (multipart, one `ownCheckedWork` flag per file), `GET /imports/:id` | Import and its progress and summary |
 | `POST /import-results/:id/accept`, `POST /import-results/:id/discard` | Review extracted items |
@@ -387,6 +387,10 @@ interface AnswerVersion {                                                     //
 
 // match decisions and review
 // POST /match-decisions (Review's possible duplicates) → { question: Question }
+// POST /match-decisions from a chat MatchPrompt, with conversationId → SSE (chat stream events):
+//   same: text_delta, one answer per Verified Answer of the stored Question, done (no model call)
+//   different: a new turn that drafts an Answer to the new Question
+//   409 match_out_of_date once the chat has moved on (the Teacher sent another message)
 interface ReviewResponse {
   answersToCheck: { question: Question; answer: Answer }[];
   possibleDuplicates: { id: string; newQuestion: Question; candidate: Question }[];

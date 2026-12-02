@@ -212,6 +212,8 @@ The preferred websites list changes rarely. Put it in a mid-conversation system 
 
 The same endpoint handles Review's "Possible duplicates" (origin `import`). That case needs no chat turn.
 
+Where each system message goes, so the API accepts it, is ASSUMPTIONS.md A29: the turn ends at `propose_match`'s tool result, and Same adds a fixed assistant line after its note.
+
 ### 6.5 Conversation history
 
 - Store the **raw content blocks** from each response, including `thinking` blocks, and send them back **unchanged** on the next request. Opus 5.5 checks that earlier thinking hasn't been edited. History is **append-only**: never edit or delete stored messages. Teacher decisions and setting changes are added as new `system` messages.
