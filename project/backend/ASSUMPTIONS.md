@@ -133,3 +133,8 @@ So:
 - **Different** appends the system note and starts a new turn, whose reply follows the note;
 - **Same** appends the system note, then a fixed `assistant` text line (no model call) saying the stored Verified
   Answer is shown, so the Teacher's next message never lands straight after a system message.
+
+**A30. A chat Match decision is refused once the chat has moved on.** If the Teacher sends another message instead of
+picking Same or Different, the chat no longer ends on the `propose_match` result, and a `system` note there would
+make the API reject every later request in that chat. So `POST /match-decisions` answers 409 `match_out_of_date`
+and changes nothing; the candidate stays pending.
