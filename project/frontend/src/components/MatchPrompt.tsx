@@ -13,6 +13,7 @@ export function MatchPrompt({
   candidate,
   onDecide,
   busy,
+  disabled,
   heading = "This looks like a question you've already answered",
   showNewAnswers,
 }: {
@@ -20,6 +21,8 @@ export function MatchPrompt({
   candidate: Question
   onDecide: (d: 'same' | 'different') => void
   busy?: 'same' | 'different' | null
+  /** Not ready for a choice yet (the reply is still streaming). */
+  disabled?: boolean
   heading?: string
   showNewAnswers?: boolean
 }) {
@@ -34,10 +37,10 @@ export function MatchPrompt({
         Same question? Your Verified Answer will be used. Different? It stays a separate Question.
       </p>
       <div className="mt-3 flex gap-2">
-        <Button variant="primary" onClick={() => onDecide('same')} loading={busy === 'same'} disabled={!!busy}>
+        <Button variant="primary" onClick={() => onDecide('same')} loading={busy === 'same'} disabled={!!busy || disabled}>
           Same question
         </Button>
-        <Button onClick={() => onDecide('different')} loading={busy === 'different'} disabled={!!busy}>
+        <Button onClick={() => onDecide('different')} loading={busy === 'different'} disabled={!!busy || disabled}>
           Different
         </Button>
       </div>

@@ -81,14 +81,17 @@ export interface Settings {
 
 export interface ConversationSummary {
   id: string
-  title: string
+  /** The backend sends null until the first message. */
+  title: string | null
   updatedAt: string
+  /** What the backend sends instead of updatedAt (PLAN §8). */
+  createdAt?: string
 }
 
 /** frontend addition: a stored turn, replayed through the same renderer as live SSE events. */
 export interface StoredMessage {
   id: string
-  role: 'teacher' | 'assistant'
+  role: 'teacher' | 'user' | 'assistant' // the backend says `user` for the Teacher
   text: string
   events?: ChatEvent[]
 }
@@ -101,6 +104,7 @@ export interface PaperSummary {
   questions: number
   verified: number
   unverified: number
+  missing?: number
 }
 
 export type ChatEvent =

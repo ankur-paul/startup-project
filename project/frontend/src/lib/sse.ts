@@ -31,7 +31,8 @@ export async function readEventStream(res: Response, onEvent: (e: ChatEvent) => 
       if (evt) onEvent(evt)
     }
   }
-  const tail = parseEvent(buffer + (carry ? '\n' : ''))
+  // Whatever is left without a closing blank line (a lenient reader handles it anyway).
+  const tail = parseEvent((buffer + decoder.decode() + carry).replace(/\r\n?/g, '\n'))
   if (tail) onEvent(tail)
 }
 
@@ -53,7 +54,8 @@ function parseEvent(raw: string): ChatEvent | null {
   } catch {
     return null
   }
-  return { type, ...payload } as ChatEvent
+  // The event name wins over any `type` key inside the data.
+  return { ...payload, type } as ChatEvent
 }
 
 export function encodeEvent(e: ChatEvent) {
