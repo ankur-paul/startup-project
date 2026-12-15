@@ -1,5 +1,5 @@
 # T30 — Bank rows show what needs doing
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** — · **Branch:** t30-bank-rows
 
 ## Goal

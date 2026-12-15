@@ -24,18 +24,30 @@ export function styleKey(style: AnswerStyle, customName?: string | null) {
   return style === 'custom' ? `custom:${customName ?? ''}` : style
 }
 
-const STATUS_RANK: Record<DisplayStatus, number> = {
-  verified: 3,
+/** Higher needs the Teacher more. `none` only applies when there are no Answers at all. */
+const ATTENTION_RANK: Record<Answer['status'], number> = {
+  used_unreviewed: 3,
   unverified: 2,
-  used_unreviewed: 1,
-  none: 0,
+  verified: 1,
 }
 
-/** "The best status among its Answers" (QuestionRow, PLAN §4). */
-export function bestStatus(q: Pick<Question, 'answers'>): DisplayStatus {
-  let best: DisplayStatus = 'none'
-  for (const a of q.answers) if (STATUS_RANK[a.status] > STATUS_RANK[best]) best = a.status
-  return best
+/** The status among its Answers that most needs attention (QuestionRow, PLAN §4, ASSUMPTIONS A36). */
+export function attentionStatus(q: Pick<Question, 'answers'>): DisplayStatus {
+  let worst: DisplayStatus = 'none'
+  for (const a of q.answers) if (worst === 'none' || ATTENTION_RANK[a.status] > ATTENTION_RANK[worst]) worst = a.status
+  return worst
+}
+
+/** Built-in styles in `BUILT_IN_STYLES` order, then custom ones by name. */
+export function sortByStyle<T extends Pick<Answer, 'style' | 'customStyleName'>>(answers: T[]): T[] {
+  const rank = (a: T) => (a.style === 'custom' ? BUILT_IN_STYLES.length : BUILT_IN_STYLES.indexOf(a.style))
+  return [...answers].sort(
+    (a, b) =>
+      rank(a) - rank(b) ||
+      styleLabel(a.style, a.customStyleName).localeCompare(styleLabel(b.style, b.customStyleName), undefined, {
+        sensitivity: 'base',
+      }),
+  )
 }
 
 export function findAnswer(q: Question | undefined, style: AnswerStyle, customName?: string | null): Answer | undefined {
