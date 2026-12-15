@@ -211,3 +211,8 @@ Back link brings them back open. Any search text or filter replaces the sections
 **A41. A chapter heading shows its count, and what needs attention.** Each heading shows the chapter name, the
 Question count in grey, and "N need attention" in the Unverified colour only when N is above zero. The grey count
 bends PLAN §2 rule 4 on purpose: it tells the Teacher how big a chapter is before opening it.
+
+**A42. `no_chapter=true` asks for Questions with no chapter.** `GET /questions` takes `no_chapter: bool` (default
+false), so the Bank's "No chapter" section (A40) can load its Questions. It's a field of `search.QuestionFilters`, so
+search and list both honour it. Sending it together with `chapter` is 422. Added after the T29–T32 split was approved
+(approved 2026-12-15).

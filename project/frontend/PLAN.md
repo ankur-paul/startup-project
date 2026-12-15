@@ -328,7 +328,7 @@ interface Paper { id: string; title: string; items: PaperItem[]; updatedAt: stri
 | `POST /auth/password` | `{ currentPassword, newPassword }`: change password (400 `bad_password` when the current one is wrong) |
 | `GET /conversations`, `POST /conversations`, `GET /conversations/:id` | Chat history |
 | `POST /conversations/:id/messages` | Send a message; the response is an **SSE stream** (events below) |
-| `GET /questions?q=&status=&chapter=&topic=&style=&no_chapter=&limit=&offset=` | Bank search and filters. `status` is a `VerificationStatus`, or `none`: Questions with no Answer. `no_chapter=true`: Questions with no chapter. `limit` (1–100) and `offset` page the list; without `limit`, every match (ASSUMPTIONS.md A38) |
+| `GET /questions?q=&status=&chapter=&topic=&style=&no_chapter=&limit=&offset=` | Bank search and filters. `status` is a `VerificationStatus`, or `none`: Questions with no Answer. `no_chapter=true`: Questions with no chapter (ASSUMPTIONS.md A42). `limit` (1–100) and `offset` page the list; without `limit`, every match (ASSUMPTIONS.md A38) |
 | `GET /chapters` | `ChapterSummary[]`: the Bank's chapter sections (ASSUMPTIONS.md A39) |
 | `GET /tags` | `{ chapters: string[], topics: string[] }`: the options for the Bank filters |
 | `GET /questions/:id`, `DELETE /questions/:id`, `PATCH /questions/:id` (tags) | Question detail |

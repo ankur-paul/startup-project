@@ -15,7 +15,7 @@ Backend:
 - `app/api/questions.py` `list_questions`: optional `limit: int | None = Query(None, ge=1, le=100)` and
   `offset: int = Query(0, ge=0)`. Without `q`, pass them to `bank.list_questions`. With `q`, leave search as it is
   (the best `SEARCH_LIMIT`) and ignore `limit`/`offset`.
-- `no_chapter: bool = False` on `list_questions`: only Questions with no chapter, for T32's "No chapter" section.
+- `no_chapter: bool = False` on `list_questions`: only Questions with no chapter, for T32's "No chapter" section (A42).
   Add it to `search.QuestionFilters` (and `matching`) so search and list both honour it. Given with `chapter`, 422.
 - `app/bank/service.py` `TeacherBank.list_questions(filters, limit=None, offset=0)`: same order (newest first, then
   id), with `.limit()`/`.offset()` when `limit` is given.
