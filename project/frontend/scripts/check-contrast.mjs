@@ -28,6 +28,9 @@ const PAIRS = [
   ['accent-fg', 'accent'],
   ['accent', 'surface'],
   ['verified-fg', 'surface'],
+  // The Verified badge has no fill, so it sits on whatever is behind it (A37).
+  ['verified-fg', 'bg'],
+  ['verified-fg', 'surface-2'],
   ['unverified-fg', 'surface'],
   ['used-fg', 'surface'],
 ]

@@ -1,5 +1,5 @@
 # T31 — Quieter Verified badge
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** — · **Branch:** t31-quiet-verified-badge
 
 ## Goal
