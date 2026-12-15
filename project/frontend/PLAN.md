@@ -74,7 +74,7 @@ Target screens: laptop browser, 1280px wide and up, still usable at 1024px. Mobi
 
 Build these once and use them everywhere, so the app looks and behaves the same throughout.
 
-- **StatusBadge**: one of the four states in section 2. Small, rounded, icon plus label.
+- **StatusBadge**: one of the four states in section 2. Small, rounded, icon plus label. Verified has no fill (green icon and word only); the other three are filled pills, so what needs work stands out (ASSUMPTIONS.md A37).
 - **SourceChip**: where an Answer came from: `Teacher`, `Import`, `AI`, or `Web · 3 sources`. Clicking the web chip opens a small popover listing the source titles and links. For a Derived Answer, the chip reads `Based on your answer` and links to the original.
 - **ChemText**: displays Markdown with KaTeX and mhchem, including `\ce{}` formulas and equations, plus attached images (ChemDraw PNGs). Use it for every Question and Answer text.
 - **AnswerCard**: one Answer, showing its style name, StatusBadge, SourceChip, the text (ChemText), and actions. Actions depend on the status:
@@ -82,7 +82,7 @@ Build these once and use them everywhere, so the app looks and behaves the same 
   - Verified: **Edit**, ⋯ (Revoke, Version history, Copy)
 - **AnswerEditor**: Markdown editor with a live preview using ChemText, and a button to attach images. It has exactly two save buttons: **Save & Approve** (primary, default, `Ctrl+Enter`) and **Save as Unverified** (secondary). Plus Cancel.
 - **MatchPrompt**: "This looks like a question you've already answered" card. Shows the stored Question next to the new one, with **Same question** and **Different** buttons. Used in Chat and in Review.
-- **QuestionRow**: one line in a list: the Question text cut to two lines, a chapter tag, the best status among its Answers, and how many Answers it has.
+- **QuestionRow**: one line in a list: the Question text cut to two lines, a chapter tag, the status that most needs attention among its Answers, and each Answer Style with its status icon (`Step-by-step ✓ · Short !`). A Question in a pending Possible Duplicate says so, with a link to it in Review (ASSUMPTIONS.md A36).
 - **Toast**: short message at the bottom of the screen, with Undo when the action can be undone.
 - **EmptyState**: short sentence, one action button, no illustrations bigger than an icon.
 
@@ -148,7 +148,9 @@ Searching and browsing.
 
 - **Search box at the top** (focused when the page opens). It searches by keywords and by meaning. Results update as the Teacher types, after a short pause.
 - **Filter** button opens a small panel: status, chapter, topic, Answer Style. Active filters appear as removable chips under the search box. Filters are hidden until opened.
-- **List of QuestionRows.** Questions with no Answers show the grey "Needs an answer" badge.
+- **Browsing: chapters.** With no search text and no filters, the Bank shows one closed section per chapter ("No chapter" last). Each heading shows the chapter, its Question count in grey, and "N need attention" when N is above zero. Opening a section lists its QuestionRows, newest first. Open sections are kept in the URL, so Back from a Question brings them back (ASSUMPTIONS.md A39–A41).
+- **Searching or filtering: one list of QuestionRows**, best match first for a search, newest first otherwise. Questions with no Answers show the grey "Needs an answer" badge.
+- Lists load 50 Questions at a time, with a **Show more** button while there are more (ASSUMPTIONS.md A38).
 - **Import files** is a secondary button at the top right (see 5.5).
 - Empty state on first use: "Your Answer Bank is empty. Import your past Word files to fill it." with a primary **Import files** button.
 
@@ -326,7 +328,8 @@ interface Paper { id: string; title: string; items: PaperItem[]; updatedAt: stri
 | `POST /auth/password` | `{ currentPassword, newPassword }`: change password (400 `bad_password` when the current one is wrong) |
 | `GET /conversations`, `POST /conversations`, `GET /conversations/:id` | Chat history |
 | `POST /conversations/:id/messages` | Send a message; the response is an **SSE stream** (events below) |
-| `GET /questions?q=&status=&chapter=&topic=&style=` | Bank search and filters. `status` is a `VerificationStatus`, or `none`: Questions with no Answer |
+| `GET /questions?q=&status=&chapter=&topic=&style=&no_chapter=&limit=&offset=` | Bank search and filters. `status` is a `VerificationStatus`, or `none`: Questions with no Answer. `no_chapter=true`: Questions with no chapter. `limit` (1–100) and `offset` page the list; without `limit`, every match (ASSUMPTIONS.md A38) |
+| `GET /chapters` | `ChapterSummary[]`: the Bank's chapter sections (ASSUMPTIONS.md A39) |
 | `GET /tags` | `{ chapters: string[], topics: string[] }`: the options for the Bank filters |
 | `GET /questions/:id`, `DELETE /questions/:id`, `PATCH /questions/:id` (tags) | Question detail |
 | `POST /questions/:id/answers` | `{ style, customStyleName?, body, approve? }` written by the Teacher, or `{ style, customStyleName?, draft: true }` for an AI draft |
@@ -384,6 +387,7 @@ interface SendMessageRequest { text: string }
 
 // questions and answers
 // GET /questions → Question[]; GET /questions/:id → Question
+interface ChapterSummary { chapter: string | null; questionCount: number; toCheckCount: number }  // GET /chapters, sorted, null last
 interface UpdateQuestionTagsRequest { chapter?: string; topics?: string[] }  // PATCH: fields left out stay as they are
 interface AnswerVersion {                                                     // GET /answers/:id/versions → AnswerVersion[]
   id: string; version: number; body: string; author: "teacher" | "ai" | "import";

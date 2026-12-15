@@ -177,3 +177,37 @@ one has no use the export rule doesn't already cover.
 Teacher's with that name; `GET /files/exports/{name}` needs a `paper_export` of one of their Papers. Anything else is
 404, like a missing file, so another Teacher's file names can't be probed. A file with no row (an export of a deleted
 Paper) is no longer served.
+
+## Pass 8: Bank cleanup, T29–T32 (approved 2026-12-15)
+
+**A36. A Bank row shows the status that most needs attention.** The row's badge is the first of these that applies:
+Used Unreviewed, Unverified, Needs an answer (only when the Question has no Answers at all), Verified. Before this
+it showed the best status, so a Question with a Verified Step-by-step Answer and an Unverified Short one looked done.
+Under the Question text, the row lists each Answer Style with its status icon (icon only, the status word for
+screen readers, like the Question page's style tabs): built-in styles in `BUILT_IN_STYLES` order, then custom ones,
+at most three, then "+N". This replaces "2 answers".
+
+**A37. Verified is the quiet badge.** The Verified badge has no fill: green icon and word on whatever is behind it.
+Unverified, Used Unreviewed and Needs an answer keep their filled pills, so the eye goes to what needs work. It
+applies everywhere `StatusBadge` is used. `scripts/check-contrast.mjs` checks `verified-fg` on `bg`, `surface` and
+`surface-2` in both themes.
+
+**A38. The Bank list comes in pages of 50.** `GET /questions` takes optional `limit` (1–100) and `offset` (0 or
+more). Without `limit` it returns every match as before. The Bank asks for 50 at a time and shows a **Show more**
+button (not infinite scroll) while the last page was full. With `q`, search still returns the best 50 and the Bank
+shows no Show more. The Paper builder's Add questions panel asks for `limit=50`. Paging is by offset, newest first:
+a Question added while the Teacher browses can shift one row, which is fine for one Teacher.
+
+**A39. `GET /chapters` gives the chapter view its headings.** It returns
+`[{ chapter: string | null, questionCount: number, toCheckCount: number }]` for live Questions, sorted by chapter
+ignoring case, with `null` (shown as "No chapter") last. `toCheckCount` counts Questions whose A36 status isn't
+Verified. Chapters with no live Questions don't appear.
+
+**A40. Browsing the Bank shows chapters; searching shows one list.** With the search box and every filter empty,
+the Bank shows one closed section per chapter. Opening a section loads that chapter's Questions, newest first, 50 at
+a time. The open chapters are kept in the URL (`?open=Haloalkanes&open=Electrochemistry`), so the Question page's
+Back link brings them back open. Any search text or filter replaces the sections with one flat list, as before.
+
+**A41. A chapter heading shows its count, and what needs attention.** Each heading shows the chapter name, the
+Question count in grey, and "N need attention" in the Unverified colour only when N is above zero. The grey count
+bends PLAN §2 rule 4 on purpose: it tells the Teacher how big a chapter is before opening it.
