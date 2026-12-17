@@ -518,7 +518,7 @@ function PaperSummaryCard({ paper, summary }: { paper: Paper; summary: PaperSumm
         <PaperExportButton paperId={paper.id} />
         <Link
           to={`/papers/${paper.id}`}
-          className="inline-flex h-8 items-center rounded-lg bg-accent px-3 text-[13px] font-medium text-accent-fg hover:bg-accent-hover"
+          className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-lg bg-accent px-3 text-[13px] font-medium text-accent-fg hover:bg-accent-hover"
         >
           Open Paper
         </Link>

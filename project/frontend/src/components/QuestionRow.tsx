@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { Question } from '@/lib/types'
 import { useReview } from '@/lib/queries'
@@ -71,11 +71,13 @@ export function QuestionRow({
     <div className="flex items-center gap-2">
       <div
         className={cn(
-          'relative -mx-3 flex flex-1 items-center gap-4 rounded-xl px-3 py-3.5 transition-colors hover:bg-surface',
+          'relative -mx-3 flex flex-1 flex-col items-start gap-2 rounded-xl px-3 py-3.5 transition-colors hover:bg-surface',
+          // On a phone the badge goes under the Question, so the Question gets the full width.
+          'sm:flex-row sm:items-center sm:gap-4',
           className,
         )}
       >
-        <div className="min-w-0 flex-1">
+        <div className="w-full min-w-0 flex-1">
           {to ? (
             <Link to={to} state={state} className={cn(stretch, 'block')}>
               {body}
@@ -86,12 +88,14 @@ export function QuestionRow({
             </button>
           )}
           {meta.length > 0 && (
+            // Each item stays on one line and carries the dot before it, so a narrow screen wraps between items
+            // and never leaves a dot alone at the end of a line.
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
               {meta.map((m, i) => (
-                <Fragment key={i}>
+                <span key={i} className="inline-flex items-center gap-2 whitespace-nowrap">
                   {i > 0 && <span aria-hidden>·</span>}
                   {m}
-                </Fragment>
+                </span>
               ))}
             </div>
           )}
