@@ -1,5 +1,5 @@
 # T29 — Bank API: paging and chapters
-**Status:** TODO
+**Status:** DONE
 **Prereqs:** — · **Branch:** t29-bank-paging-chapters
 
 ## Goal
@@ -43,6 +43,10 @@ Frontend contract (no UI change in this ticket):
   working until T32 switches the Bank over.
 - `offset` without `limit` is allowed and skips rows. That isn't useful, but it isn't an error either.
 - The PLAN §8 rows for both endpoints are already written. If you build anything differently, update them.
+- Done as built: `search.has_answer()` and `search.needs_attention()` are the shared "has an Answer with
+  status X" rules; `matching` and `chapter_summaries` both use them. The mock `/questions` also caps a search at the
+  best 50, like the real one. The Add questions panel was checked against the real API (local Postgres, demo seed)
+  rather than mock mode, because the browser used for the check couldn't register MSW's service worker.
 
 ## Tests
 - `tests/api/test_questions.py`: `limit=2&offset=2` returns the 3rd and 4th newest; `limit=0` and `limit=101` are 422;
@@ -59,8 +63,8 @@ Frontend contract (no UI change in this ticket):
 Add questions panel still lists Questions.
 
 ## Done when
-- [ ] `GET /questions` takes `limit`, `offset` and `no_chapter`; `GET /chapters` exists, with tests
-- [ ] `api.chapters`, `useChapters` and the `limit`/`offset` filters exist in the frontend, and the mock server serves both
-- [ ] The Add questions panel asks for `limit=50`
-- [ ] Backend tests, frontend build, lint and tests pass
-- [ ] Committed: `T29: Bank paging and GET /chapters`
+- [x] `GET /questions` takes `limit`, `offset` and `no_chapter`; `GET /chapters` exists, with tests
+- [x] `api.chapters`, `useChapters` and the `limit`/`offset` filters exist in the frontend, and the mock server serves both
+- [x] The Add questions panel asks for `limit=50`
+- [x] Backend tests, frontend build, lint and tests pass
+- [x] Committed: `T29: Bank paging and GET /chapters`

@@ -1,5 +1,6 @@
 import type {
   Answer,
+  ChapterSummary,
   AnswerStyle,
   AnswerVersion,
   ChatEvent,
@@ -139,13 +140,23 @@ export const api = {
   questions: (f: QuestionFilters) =>
     request<Question[]>(
       'GET',
-      `/questions${qs({ q: f.q, status: f.status, chapter: f.chapter, topic: f.topic, style: f.style })}`,
+      `/questions${qs({
+        q: f.q,
+        status: f.status,
+        chapter: f.chapter,
+        topic: f.topic,
+        style: f.style,
+        no_chapter: f.noChapter ? 'true' : undefined,
+        limit: f.limit?.toString(),
+        offset: f.offset ? String(f.offset) : undefined,
+      })}`,
     ),
   question: (id: string) => request<Question>('GET', `/questions/${id}`),
   deleteQuestion: (id: string) => request<void>('DELETE', `/questions/${id}`),
   updateTags: (id: string, tags: { chapter?: string; topics: string[] }) =>
     request<Question>('PATCH', `/questions/${id}`, tags),
   tags: () => request<{ chapters: string[]; topics: string[] }>('GET', '/tags'),
+  chapters: () => request<ChapterSummary[]>('GET', '/chapters'),
 
   // Answers
   writeAnswer: (questionId: string, style: AnswerStyle, body: string, approve: boolean, customStyleName?: string) =>

@@ -8,6 +8,7 @@ from app.bank.models import (
     QuestionLinkKind,
     QuestionOrigin,
     SourceKind,
+    VerificationStatus,
 )
 from app.papers.models import Paper, PaperItem
 
@@ -198,3 +199,90 @@ async def test_tags_are_the_distinct_chapters_and_topics_sorted_ignoring_case(
 
 async def test_tags_when_the_bank_is_empty(auth_client):
     assert (await auth_client.get("/tags")).json() == {"chapters": [], "topics": []}
+
+
+async def test_list_pages_with_limit_and_offset(auth_client, api_bank):
+    made = [await api_bank.create_question(f"Define term {i}.", MANUAL) for i in range(5)]
+    newest_first = [str(q.id) for q in reversed(made)]
+
+    async def get(**params):
+        return await auth_client.get("/questions", params=params)
+
+    page = await get(limit=2, offset=2)
+    assert page.status_code == 200
+    assert [q["id"] for q in page.json()] == newest_first[2:4]
+    assert [q["id"] for q in (await get(limit=2)).json()] == newest_first[:2]
+    assert [q["id"] for q in (await get(limit=100, offset=4)).json()] == newest_first[4:]
+    assert [q["id"] for q in (await get(offset=3)).json()] == newest_first[
+        3:
+    ]  # allowed, not useful
+    assert [q["id"] for q in (await get()).json()] == newest_first  # without limit: every one
+    for bad in ({"limit": 0}, {"limit": 101}, {"limit": 2, "offset": -1}):
+        response = await get(**bad)
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == "validation_error"
+
+
+async def test_search_ignores_limit_and_offset(auth_client, api_bank):
+    for i in range(3):
+        await api_bank.create_question(f"Why is bromide {i} a good leaving group?", MANUAL)
+    response = await auth_client.get("/questions", params={"q": "bromide", "limit": 1, "offset": 2})
+    assert response.status_code == 200
+    assert len(response.json()) == 3
+
+
+async def test_no_chapter_lists_questions_without_a_chapter(auth_client, api_bank):
+    loose = await api_bank.create_question("Define Kc.", MANUAL)
+    await api_bank.create_question("Define SN1.", MANUAL, chapter="Haloalkanes")
+
+    response = await auth_client.get("/questions", params={"no_chapter": "true"})
+    assert [q["id"] for q in response.json()] == [str(loose.id)]
+    searched = await auth_client.get("/questions", params={"no_chapter": "true", "q": "Define"})
+    assert [q["id"] for q in searched.json()] == [str(loose.id)]
+    both = await auth_client.get(
+        "/questions", params={"no_chapter": "true", "chapter": "Haloalkanes"}
+    )
+    assert both.status_code == 422
+    assert both.json()["error"]["code"] == "validation_error"
+
+
+async def test_chapters_count_questions_and_what_needs_attention(
+    auth_client, db_session, api_bank, api_agent_bank, api_action, teacher_bank
+):
+    # Haloalkanes: all Verified; Verified + Unverified (needs attention); no Answer (needs it too).
+    done = await api_bank.create_question("Define SN1.", MANUAL, chapter="Haloalkanes")
+    await api_bank.save_answer(api_action, done.id, SHORT, "Two steps.", approve=True)
+    mixed = await api_bank.create_question("Define SN2.", MANUAL, chapter="Haloalkanes")
+    await api_bank.save_answer(api_action, mixed.id, SHORT, "One step.", approve=True)
+    await api_agent_bank.add_draft_answer(mixed.id, AnswerStyle.detailed, "A draft.", SourceKind.ai)
+    await api_bank.create_question("Define E1.", MANUAL, chapter="Haloalkanes")
+    # aldehydes (lower case, sorts before Haloalkanes ignoring case): one Used Unreviewed.
+    used = await api_bank.create_question("Define aldol.", MANUAL, chapter="aldehydes")
+    answer = await api_bank.save_answer(api_action, used.id, SHORT, "Enolate attack.", approve=True)
+    answer.status = VerificationStatus.used_unreviewed
+    # Electrochemistry: all Verified.
+    cell = await api_bank.create_question("Define EMF.", MANUAL, chapter="Electrochemistry")
+    await api_bank.save_answer(api_action, cell.id, SHORT, "Potential difference.", approve=True)
+    # No chapter.
+    await api_bank.create_question("Define Kc.", MANUAL)
+    # Not counted: deleted, merged, another Teacher's.
+    gone = await api_bank.create_question("Define pH.", MANUAL, chapter="Haloalkanes")
+    await api_bank.delete_question(api_action, gone.id)
+    alias = await api_bank.create_question("What is SN1?", MANUAL, chapter="Haloalkanes")
+    alias.merged_into_id = done.id
+    await teacher_bank.create_question("Theirs.", MANUAL, chapter="Haloalkanes")
+    await db_session.flush()
+
+    response = await auth_client.get("/chapters")
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {"chapter": "aldehydes", "questionCount": 1, "toCheckCount": 1},
+        {"chapter": "Electrochemistry", "questionCount": 1, "toCheckCount": 0},
+        {"chapter": "Haloalkanes", "questionCount": 3, "toCheckCount": 2},
+        {"chapter": None, "questionCount": 1, "toCheckCount": 1},
+    ]
+
+
+async def test_chapters_when_the_bank_is_empty(auth_client):
+    assert (await auth_client.get("/chapters")).json() == []

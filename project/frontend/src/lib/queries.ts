@@ -20,6 +20,7 @@ export const keys = {
   questions: (f: QuestionFilters) => ['questions', f] as const,
   question: (id: string) => ['question', id] as const,
   tags: ['tags'] as const,
+  chapters: ['chapters'] as const,
   versions: (id: string) => ['versions', id] as const,
   review: ['review'] as const,
   papers: ['papers'] as const,
@@ -27,7 +28,7 @@ export const keys = {
   preview: (id: string) => ['preview', id] as const,
 }
 
-const BANK_ROOTS = new Set(['questions', 'question', 'tags', 'versions', 'review', 'papers', 'paper', 'preview'])
+const BANK_ROOTS = new Set(['questions', 'question', 'tags', 'chapters', 'versions', 'review', 'papers', 'paper', 'preview'])
 
 /** Anything that changes a Question, Answer or Paper can affect every bank view. Refetch them all. */
 export function invalidateBank() {
@@ -48,6 +49,7 @@ export const useQuestions = (f: QuestionFilters) =>
 export const useQuestion = (id: string | undefined) =>
   useQuery({ queryKey: keys.question(id ?? ''), queryFn: () => api.question(id!), enabled: !!id })
 export const useTags = () => useQuery({ queryKey: keys.tags, queryFn: api.tags })
+export const useChapters = () => useQuery({ queryKey: keys.chapters, queryFn: api.chapters })
 export const usePapers = () => useQuery({ queryKey: keys.papers, queryFn: api.papers })
 export const usePaper = (id: string) => useQuery({ queryKey: keys.paper(id), queryFn: () => api.paper(id) })
 export const useConversations = () => useQuery({ queryKey: keys.conversations, queryFn: api.conversations })

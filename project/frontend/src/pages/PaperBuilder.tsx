@@ -615,7 +615,7 @@ function AddPanel({ inPaper, onAdd, onClose }: { inPaper: Set<string>; onAdd: (q
     const t = setTimeout(() => setQ(text.trim()), 250)
     return () => clearTimeout(t)
   }, [text])
-  const results = useQuestions({ q: q || undefined })
+  const results = useQuestions({ q: q || undefined, limit: 50 })
   return (
     <aside className="flex w-[340px] shrink-0 flex-col border-l border-line bg-surface max-lg:w-[300px]" aria-label="Add questions">
       <div className="flex items-center justify-between px-4 pt-4 pb-2">
