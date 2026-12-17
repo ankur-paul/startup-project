@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { Question } from '@/lib/types'
 import { useReview } from '@/lib/queries'
-import { attentionStatus, cn, sortByStyle, styleKey, styleLabel } from '@/lib/utils'
+import { ATTENTION_EDGE, attentionStatus, cn, sortByStyle, styleKey, styleLabel } from '@/lib/utils'
 import { ChemText } from './ChemText'
 import { StatusBadge, StatusIcon } from './StatusBadge'
 
@@ -35,6 +35,7 @@ export function QuestionRow({
   className?: string
 }) {
   const duplicateId = usePendingDuplicate(question.id)
+  const status = attentionStatus(question)
   const answers = sortByStyle(question.answers)
   const shown = answers.slice(0, MAX_STYLES)
   const more = answers.length - shown.length
@@ -77,6 +78,7 @@ export function QuestionRow({
           'relative -mx-3 flex flex-1 flex-col items-start gap-2 rounded-xl px-3 py-3.5 transition-colors hover:bg-surface',
           // On a phone the badge goes under the Question, so the Question gets the full width.
           'sm:flex-row sm:items-center sm:gap-4',
+          ATTENTION_EDGE[status],
           className,
         )}
       >
@@ -103,7 +105,7 @@ export function QuestionRow({
             </div>
           )}
         </div>
-        <StatusBadge status={attentionStatus(question)} />
+        <StatusBadge status={status} />
       </div>
       {trailing}
     </div>

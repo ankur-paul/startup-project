@@ -33,6 +33,15 @@ export interface AnswerCardProps {
   className?: string
 }
 
+
+
+/** The card's top edge in the Answer's status colour: green when checked, amber or red while it still needs the
+ *  teacher. The badge in the header says the status in words. */
+const CARD_TOP: Record<Answer['status'], string> = {
+  verified: 'border-t-verified',
+  unverified: 'border-t-unverified',
+  used_unreviewed: 'border-t-used',
+}
 export function AnswerCard({
   answer,
   onChange,
@@ -158,7 +167,7 @@ export function AnswerCard({
 
   return (
     <article
-      className={cn('rounded-2xl border border-line bg-surface px-5 pt-4 pb-3', className)}
+      className={cn('rounded-2xl border border-line border-t-[3px] bg-surface px-5 pt-4 pb-3', CARD_TOP[answer.status], className)}
       aria-label={`${styleLabel(answer.style, answer.customStyleName)} answer, ${answer.status.replace('_', ' ')}`}
     >
       <header className="mb-2.5 flex flex-wrap items-center gap-2">

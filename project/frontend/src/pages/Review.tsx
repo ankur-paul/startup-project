@@ -3,8 +3,8 @@ import { Link, useSearchParams } from 'react-router'
 import { ArrowLeft, ArrowRight, CheckCheck, FileText, X } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
 import { invalidateBank, keys, queryClient, useReview } from '@/lib/queries'
-import type { Answer, AnswerToCheck, ImportResult, PossibleDuplicate, ReviewData } from '@/lib/types'
-import { cn, styleLabel } from '@/lib/utils'
+import type { Answer, AnswerToCheck, DisplayStatus, ImportResult, PossibleDuplicate, ReviewData } from '@/lib/types'
+import { ATTENTION_EDGE, cn, styleLabel } from '@/lib/utils'
 import { AnswerCard } from '@/components/AnswerCard'
 import { ChemText } from '@/components/ChemText'
 import { MatchPrompt } from '@/components/MatchPrompt'
@@ -55,7 +55,7 @@ export function ReviewPage() {
             onStart={open}
           >
             {review.data.answersToCheck.map((x) => (
-              <Row key={x.answer.id} onClick={() => open(`a:${x.answer.id}`)}>
+              <Row key={x.answer.id} onClick={() => open(`a:${x.answer.id}`)} tone={x.answer.status}>
                 <div className="w-full min-w-0 flex-1">
                   <ChemText compact className="line-clamp-2">
                     {x.question.body}
@@ -98,7 +98,7 @@ export function ReviewPage() {
             onStart={open}
           >
             {review.data.importResults.map((x) => (
-              <Row key={x.id} onClick={() => open(`i:${x.id}`)}>
+              <Row key={x.id} onClick={() => open(`i:${x.id}`)} tone={x.answerMd ? undefined : 'none'}>
                 <div className="w-full min-w-0 flex-1">
                   <ChemText compact className="line-clamp-2">
                     {x.questionMd}
@@ -148,12 +148,15 @@ function Group({
   )
 }
 
-function Row({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
+function Row({ children, onClick, tone }: { children: React.ReactNode; onClick: () => void; tone?: DisplayStatus }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="-mx-3 flex w-[calc(100%+1.5rem)] flex-col items-start gap-2 rounded-xl px-3 py-3 text-left hover:bg-surface sm:flex-row sm:items-center sm:gap-4"
+      className={cn(
+        'relative -mx-3 flex w-[calc(100%+1.5rem)] flex-col items-start gap-2 rounded-xl px-3 py-3 text-left hover:bg-surface sm:flex-row sm:items-center sm:gap-4',
+        tone && ATTENTION_EDGE[tone],
+      )}
     >
       {children}
     </button>

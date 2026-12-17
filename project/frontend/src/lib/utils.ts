@@ -98,3 +98,15 @@ export function chapterHue(chapter: string) {
   for (const ch of chapter.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0
   return (h % 6) + 1
 }
+
+/**
+ * A coloured stripe down the left edge of a row, so what needs the teacher's attention stands out. Verified rows get
+ * none: they are done. The badge beside the row still says the status in words. The parent must be `relative`.
+ */
+const EDGE = "before:absolute before:inset-y-3 before:left-0 before:w-[3px] before:rounded-full before:content-['']"
+export const ATTENTION_EDGE: Record<DisplayStatus, string> = {
+  used_unreviewed: `${EDGE} before:bg-used`,
+  unverified: `${EDGE} before:bg-unverified`,
+  none: `${EDGE} before:bg-line-strong`,
+  verified: '',
+}

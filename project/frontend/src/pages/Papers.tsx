@@ -4,7 +4,7 @@ import { FileText, Plus } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
 import { invalidateBank, usePapers } from '@/lib/queries'
 import type { PaperListItem } from '@/lib/types'
-import { formatDate, plural } from '@/lib/utils'
+import { cn, formatDate, plural } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/misc'
 import { EmptyState, ErrorState, RowSkeletons } from '@/components/States'
@@ -58,7 +58,12 @@ export function PapersPage() {
           {papers.data.map((p) => (
             <li key={p.id}>
               <Link to={`/papers/${p.id}`} className="-mx-3 flex items-center gap-4 rounded-xl px-3 py-4 hover:bg-surface">
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-muted">
+                <div
+                  className={cn(
+                    'flex size-9 shrink-0 items-center justify-center rounded-lg',
+                    isReady(p) ? 'bg-verified-bg text-verified' : 'bg-accent-soft text-accent',
+                  )}
+                >
                   <FileText className="size-[18px]" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -66,6 +71,7 @@ export function PapersPage() {
                   <div className="mt-0.5 text-sm text-muted">
                     {plural(p.questionCount, 'Question')} <span aria-hidden>·</span> <StatusSummary p={p} />
                   </div>
+                  <PaperProgress p={p} />
                 </div>
                 <span className="shrink-0 text-sm text-muted">{formatDate(p.updatedAt)}</span>
               </Link>
@@ -93,5 +99,21 @@ export function StatusSummary({ p }: { p: PaperListItem }) {
         </span>
       )}
     </span>
+  )
+}
+
+const isReady = (p: PaperListItem) => p.questionCount > 0 && p.verifiedCount === p.questionCount
+
+/** How much of the Paper is checked, as one bar: green Verified, amber not yet, grey no Answer. The words beside it
+ *  say the same, so the bar is hidden from screen readers. */
+function PaperProgress({ p }: { p: PaperListItem }) {
+  if (!p.questionCount) return null
+  const pct = (n: number) => `${(n / p.questionCount) * 100}%`
+  return (
+    <div aria-hidden className="mt-2 flex h-1.5 w-full max-w-72 gap-px overflow-hidden rounded-full bg-surface-2">
+      <div className="bg-verified" style={{ width: pct(p.verifiedCount) }} />
+      <div className="bg-unverified" style={{ width: pct(p.unverifiedCount) }} />
+      <div className="bg-line-strong" style={{ width: pct(p.missingCount) }} />
+    </div>
   )
 }
