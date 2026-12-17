@@ -40,6 +40,7 @@ Then open http://localhost:5173. It uses mock data, so no backend is needed. The
 | [`project/frontend/`](project/frontend/) | Web app (React, TypeScript, Vite) and its [build plan](project/frontend/PLAN.md) |
 | [`project/backend/`](project/backend/) | Backend build plan (Python, FastAPI, Postgres, Claude API) |
 | [`interviews/`](interviews/) | Notes from conversations with teachers |
+| [`presentation/`](presentation/) | Final showcase slides: [PDF](presentation/showcase.pdf) and [PowerPoint](presentation/showcase.pptx) with speaker notes |
 
 ### Course steps
 
