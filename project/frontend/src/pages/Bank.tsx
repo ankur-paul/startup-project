@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { BookOpen, Filter, Search, Upload, X } from 'lucide-react'
-import { useQuestions, useTags } from '@/lib/queries'
-import type { AnswerStyle, DisplayStatus, QuestionFilters } from '@/lib/types'
+import { BookOpen, ChevronRight, Filter, Search, Upload, X } from 'lucide-react'
+import { useChapters, useQuestionPages, useTags } from '@/lib/queries'
+import type { AnswerStyle, ChapterSummary, DisplayStatus, Question, QuestionFilters } from '@/lib/types'
 import { BUILT_IN_STYLES, cn, plural, STYLE_LABELS } from '@/lib/utils'
 import { QuestionRow } from '@/components/QuestionRow'
 import { STATUS_META } from '@/components/StatusBadge'
@@ -11,18 +11,7 @@ import { Popover } from '@/components/ui/menu'
 import { Input, PageHeader, Select } from '@/components/ui/misc'
 import { EmptyState, ErrorState, RowSkeletons } from '@/components/States'
 import { ImportDialog } from './Import'
-
-const FILTER_KEYS = ['status', 'chapter', 'topic', 'style'] as const
-
-/** The search and filters in the Bank's URL, for the Question page's Back link. */
-function bankSearch(params: URLSearchParams) {
-  const kept = new URLSearchParams()
-  for (const k of ['q', ...FILTER_KEYS]) {
-    const v = params.get(k)
-    if (v) kept.set(k, v)
-  }
-  return kept.toString()
-}
+import { bankSearch, FILTER_KEYS, openChapters, toggleOpen } from './bankUrl'
 
 export function BankPage() {
   const [params, setParams] = useSearchParams()
@@ -53,10 +42,16 @@ export function BankPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text])
 
-  const questions = useQuestions(filters)
   const activeFilters = FILTER_KEYS.filter((k) => filters[k])
+  // Browsing shows chapter sections; any search text or filter shows one flat list (A40).
   const isSearching = !!filters.q || activeFilters.length > 0
-  const bankEmpty = questions.data?.length === 0 && !isSearching
+  const chapters = useChapters()
+  const results = useQuestionPages(filters, { enabled: isSearching })
+  const list = isSearching ? results : chapters
+  const found = results.data?.pages.flat()
+  const bankEmpty = !isSearching && chapters.data?.length === 0
+  const open = openChapters(params)
+  const rowState = { bankSearch: bankSearch(params) }
 
   return (
     <div className="mx-auto max-w-[860px] px-6 py-8 lg:px-10">
@@ -115,8 +110,8 @@ export function BankPage() {
       )}
 
       <div className="mt-5">
-        {questions.isPending && <RowSkeletons count={6} />}
-        {questions.isError && <ErrorState error={questions.error} onRetry={() => questions.refetch()} />}
+        {list.isPending && <RowSkeletons count={6} />}
+        {list.isError && <ErrorState error={list.error} onRetry={() => list.refetch()} />}
         {bankEmpty && (
           <EmptyState
             icon={<BookOpen />}
@@ -128,7 +123,7 @@ export function BankPage() {
             }
           />
         )}
-        {questions.data && questions.data.length === 0 && isSearching && (
+        {isSearching && found && found.length === 0 && (
           <EmptyState
             title={filters.q ? `Nothing in your bank matches “${filters.q}”.` : 'No Questions match these filters.'}
             action={
@@ -144,24 +139,138 @@ export function BankPage() {
             }
           />
         )}
-        {questions.data && questions.data.length > 0 && (
+        {isSearching && found && found.length > 0 && (
           <>
             <p className="mb-1 text-xs text-muted" aria-live="polite">
-              {plural(questions.data.length, 'Question')}
-              {isSearching ? ' found' : ''}
+              {plural(found.length, 'Question')}
+              {results.hasNextPage ? '+' : ''} found
             </p>
-            <div className={cn('divide-y divide-line', questions.isFetching && 'opacity-70 transition-opacity')}>
-              {questions.data.map((q) => (
-                <QuestionRow key={q.id} question={q} to={`/bank/questions/${q.id}`} state={{ bankSearch: bankSearch(params) }} />
-              ))}
-            </div>
+            <QuestionList
+              questions={found}
+              rowState={rowState}
+              dimmed={results.isFetching && !results.isFetchingNextPage}
+              more={results}
+            />
           </>
+        )}
+        {!isSearching && !!chapters.data?.length && (
+          <div className={cn('divide-y divide-line border-y border-line', chapters.isFetching && 'opacity-70 transition-opacity')}>
+            {chapters.data.map((c) => (
+              <ChapterSection
+                key={c.chapter ?? ''}
+                summary={c}
+                open={open.includes(c.chapter)}
+                onToggle={() => setParams(toggleOpen(params, c.chapter), { replace: true })}
+                rowState={rowState}
+              />
+            ))}
+          </div>
         )}
       </div>
 
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
     </div>
   )
+}
+
+type Pages = Pick<
+  ReturnType<typeof useQuestionPages>,
+  'hasNextPage' | 'fetchNextPage' | 'isFetchingNextPage' | 'isFetchNextPageError'
+>
+
+/** QuestionRows, then Show more while there's a next page. */
+function QuestionList({
+  questions,
+  rowState,
+  dimmed,
+  more,
+}: {
+  questions: Question[]
+  rowState: { bankSearch: string }
+  dimmed?: boolean
+  more: Pages
+}) {
+  return (
+    <>
+      <div className={cn('divide-y divide-line', dimmed && 'opacity-70 transition-opacity')}>
+        {questions.map((q) => (
+          <QuestionRow key={q.id} question={q} to={`/bank/questions/${q.id}`} state={rowState} />
+        ))}
+      </div>
+      {more.isFetchNextPageError && (
+        <p role="alert" className="mt-2 text-sm text-danger">
+          Couldn't load more Questions. Try again.
+        </p>
+      )}
+      {more.hasNextPage && (
+        <div className="mt-3 mb-2">
+          <Button onClick={() => more.fetchNextPage()} loading={more.isFetchingNextPage}>
+            Show more
+          </Button>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** One chapter: a heading that opens it, then its Questions, 50 at a time (A40, A41). */
+function ChapterSection({
+  summary,
+  open,
+  onToggle,
+  rowState,
+}: {
+  summary: ChapterSummary
+  open: boolean
+  onToggle: () => void
+  rowState: { bankSearch: string }
+}) {
+  const panelId = useId()
+  const name = summary.chapter ?? 'No chapter'
+  return (
+    <section aria-label={name}>
+      <h2>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={onToggle}
+          className="-mx-3 flex w-[calc(100%+1.5rem)] items-center gap-2 rounded-xl px-3 py-3.5 text-left transition-colors hover:bg-surface"
+        >
+          <ChevronRight
+            className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-90')}
+            aria-hidden
+          />
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            <span className="text-[15px] font-semibold">{name}</span>{' '}
+            <span className="text-sm whitespace-nowrap text-muted tabular-nums">
+              {plural(summary.questionCount, 'Question')}
+              {summary.toCheckCount > 0 && (
+                <span className="text-unverified">
+                  {' '}
+                  <span aria-hidden>·</span> {summary.toCheckCount} need{summary.toCheckCount === 1 ? 's' : ''} attention
+                </span>
+              )}
+            </span>
+          </span>
+        </button>
+      </h2>
+      {open && (
+        <div id={panelId} className="pb-3 pl-6">
+          <ChapterQuestions chapter={summary.chapter} rowState={rowState} />
+        </div>
+      )}
+    </section>
+  )
+}
+
+function ChapterQuestions({ chapter, rowState }: { chapter: string | null; rowState: { bankSearch: string } }) {
+  const pages = useQuestionPages(chapter === null ? { noChapter: true } : { chapter })
+  if (pages.isPending) return <RowSkeletons count={3} />
+  if (pages.isError) return <ErrorState error={pages.error} onRetry={() => pages.refetch()} />
+  const questions = pages.data.pages.flat()
+  if (!questions.length) return <p className="py-3 text-sm text-muted">No Questions in this chapter any more.</p>
+  return <QuestionList questions={questions} rowState={rowState} more={pages} />
 }
 
 function chipLabel(k: (typeof FILTER_KEYS)[number], v: string) {
