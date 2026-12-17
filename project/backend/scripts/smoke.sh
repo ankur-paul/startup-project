@@ -52,6 +52,16 @@ done
 [ "$state" = done ] || fail "import job ended as $state: $(json 'd.get("error")')"
 ok "import done: $(json 'd["summary"]')"
 
+# A file that isn't the Teacher's own checked work goes to Review; accept what this import found, as the Teacher would.
+[ "$(call GET /review)" = 200 ] || fail "review"
+accepted=0
+for result_id in $(json "' '.join(r['id'] for r in d['importResults'] if r['importId'] == '$import_id')"); do
+  code=$(call POST "/import-results/$result_id/accept" -H 'Content-Type: application/json' -d '{}')
+  [ "$code" = 200 ] || fail "accept import result ($code)"
+  accepted=$((accepted + 1))
+done
+ok "accepted $accepted imported Questions from Review"
+
 [ "$(call GET '/questions?q=the&limit=20')" = 200 ] || fail "search"
 count=$(json 'len(d)')
 [ "$count" -gt 0 ] || fail "search found nothing"
