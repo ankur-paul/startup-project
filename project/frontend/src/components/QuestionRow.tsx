@@ -21,9 +21,12 @@ export function QuestionRow({
   state,
   onClick,
   trailing,
+  hideChapter,
   className,
 }: {
   question: Question
+  /** In a list already grouped by chapter, so the chapter would only repeat the heading. */
+  hideChapter?: boolean
   to?: string
   /** Router state for the link, e.g. where the Bank was, for the Question page's Back link. */
   state?: unknown
@@ -37,7 +40,7 @@ export function QuestionRow({
   const more = answers.length - shown.length
 
   const meta: ReactNode[] = []
-  if (question.chapter) meta.push(<span key="chapter">{question.chapter}</span>)
+  if (question.chapter && !hideChapter) meta.push(<span key="chapter">{question.chapter}</span>)
   for (const a of shown)
     meta.push(
       <span key={styleKey(a.style, a.customStyleName)} className="inline-flex items-center gap-1">

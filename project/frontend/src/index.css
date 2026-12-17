@@ -31,6 +31,22 @@
   --none-fg: #5c5c57;
   --none-bg: #ececE8;
 
+
+  /* The navigation bar: deep indigo, so the app has a colour of its own. */
+  --nav-bg: #1c2462;
+  --nav-fg: #ffffff;
+  --nav-muted: #c3c9ee;
+  --nav-hover: #283286;
+  --nav-active: #3a46a8;
+
+  /* Chapter tiles, styled like element tiles. Six hues that stay clear of the status colours. */
+  --el-1-fg: #2b3a9e; --el-1-bg: #e1e6ff;
+  --el-2-fg: #0b6660; --el-2-bg: #d5f2ef;
+  --el-3-fg: #5a33b3; --el-3-bg: #ece3ff;
+  --el-4-fg: #0d5a85; --el-4-bg: #d9eefa;
+  --el-5-fg: #9a2464; --el-5-bg: #fbe1ef;
+  --el-6-fg: #3a4f74; --el-6-bg: #e2e9f3;
+
   --shadow-pop: 0 8px 28px -8px rgb(20 20 18 / 0.18), 0 1px 3px rgb(20 20 18 / 0.08);
   color-scheme: light;
 }
@@ -57,6 +73,20 @@
   --used-bg: #3d1d13;
   --none-fg: #b3b3ab;
   --none-bg: #2a2a27;
+
+
+  --nav-bg: #161b3d;
+  --nav-fg: #ffffff;
+  --nav-muted: #aab2e0;
+  --nav-hover: #222a5a;
+  --nav-active: #313b7d;
+
+  --el-1-fg: #aebafd; --el-1-bg: #1f2650;
+  --el-2-fg: #7fdcd3; --el-2-bg: #123634;
+  --el-3-fg: #c9b2ff; --el-3-bg: #2b2050;
+  --el-4-fg: #8fcdf2; --el-4-bg: #13324a;
+  --el-5-fg: #f6a6cf; --el-5-bg: #421b31;
+  --el-6-fg: #b4c4de; --el-6-bg: #263244;
 
   --shadow-pop: 0 10px 30px -8px rgb(0 0 0 / 0.6), 0 0 0 1px var(--border);
   color-scheme: dark;
@@ -88,6 +118,12 @@
   --color-none-bg: var(--none-bg);
 
   --shadow-pop: var(--shadow-pop);
+
+  --color-nav: var(--nav-bg);
+  --color-nav-fg: var(--nav-fg);
+  --color-nav-muted: var(--nav-muted);
+  --color-nav-hover: var(--nav-hover);
+  --color-nav-active: var(--nav-active);
 }
 
 @layer base {

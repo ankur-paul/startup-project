@@ -4,6 +4,7 @@ import { BookOpen, ChevronRight, Filter, Search, Upload, X } from 'lucide-react'
 import { useChapters, useQuestionPages, useTags } from '@/lib/queries'
 import type { AnswerStyle, ChapterSummary, DisplayStatus, Question, QuestionFilters } from '@/lib/types'
 import { BUILT_IN_STYLES, cn, plural, STYLE_LABELS } from '@/lib/utils'
+import { ChapterTile } from '@/components/ChapterTile'
 import { QuestionRow } from '@/components/QuestionRow'
 import { STATUS_META } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
@@ -183,18 +184,20 @@ function QuestionList({
   questions,
   rowState,
   dimmed,
+  hideChapter,
   more,
 }: {
   questions: Question[]
   rowState: { bankSearch: string }
   dimmed?: boolean
+  hideChapter?: boolean
   more: Pages
 }) {
   return (
     <>
       <div className={cn('divide-y divide-line', dimmed && 'opacity-70 transition-opacity')}>
         {questions.map((q) => (
-          <QuestionRow key={q.id} question={q} to={`/bank/questions/${q.id}`} state={rowState} />
+          <QuestionRow key={q.id} question={q} to={`/bank/questions/${q.id}`} state={rowState} hideChapter={hideChapter} />
         ))}
       </div>
       {more.isFetchNextPageError && (
@@ -235,15 +238,12 @@ function ChapterSection({
           aria-expanded={open}
           aria-controls={panelId}
           onClick={onToggle}
-          className="-mx-3 flex w-[calc(100%+1.5rem)] items-center gap-2 rounded-xl px-3 py-3.5 text-left transition-colors hover:bg-surface"
+          className="-mx-3 flex w-[calc(100%+1.5rem)] items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors hover:bg-surface"
         >
-          <ChevronRight
-            className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-90')}
-            aria-hidden
-          />
-          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <ChapterTile chapter={summary.chapter} count={summary.questionCount} />
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="text-[15px] font-semibold">{name}</span>{' '}
-            <span className="text-sm whitespace-nowrap text-muted tabular-nums">
+            <span className="text-sm text-muted tabular-nums">
               {plural(summary.questionCount, 'Question')}
               {summary.toCheckCount > 0 && (
                 <span className="text-unverified">
@@ -253,10 +253,14 @@ function ChapterSection({
               )}
             </span>
           </span>
+          <ChevronRight
+            className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-90')}
+            aria-hidden
+          />
         </button>
       </h2>
       {open && (
-        <div id={panelId} className="pb-3 pl-6">
+        <div id={panelId} className="pb-3 pl-14 max-sm:pl-0">
           <ChapterQuestions chapter={summary.chapter} rowState={rowState} />
         </div>
       )}
@@ -270,7 +274,7 @@ function ChapterQuestions({ chapter, rowState }: { chapter: string | null; rowSt
   if (pages.isError) return <ErrorState error={pages.error} onRetry={() => pages.refetch()} />
   const questions = pages.data.pages.flat()
   if (!questions.length) return <p className="py-3 text-sm text-muted">No Questions in this chapter any more.</p>
-  return <QuestionList questions={questions} rowState={rowState} more={pages} />
+  return <QuestionList questions={questions} rowState={rowState} more={pages} hideChapter />
 }
 
 function chipLabel(k: (typeof FILTER_KEYS)[number], v: string) {

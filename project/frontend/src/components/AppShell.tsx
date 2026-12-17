@@ -63,8 +63,9 @@ export function AppShell() {
     }
   }
 
+  // On a phone the navigation moves to a tab bar along the bottom (flex-col-reverse puts it last).
   return (
-    <div className="flex h-full">
+    <div className="flex h-full max-sm:flex-col-reverse">
       <a
         href="#main"
         className="sr-only z-50 rounded-lg bg-accent px-3 py-2 text-accent-fg focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
@@ -73,29 +74,30 @@ export function AppShell() {
       </a>
       <nav
         aria-label="Main"
-        className="flex w-[64px] shrink-0 flex-col border-r border-line bg-bg px-2 py-4 lg:w-[208px] lg:px-3"
+        className="flex shrink-0 bg-nav text-nav-fg max-sm:items-center max-sm:px-1 max-sm:pb-[env(safe-area-inset-bottom)] sm:w-[64px] sm:flex-col sm:px-2 sm:py-4 lg:w-[208px] lg:px-3"
       >
-        <div className="mb-6 px-2 max-lg:justify-center">
+        <div className="mb-6 px-2 max-lg:justify-center max-sm:hidden">
           <Logo className="max-lg:[&>span]:hidden" />
         </div>
-        <ul className="space-y-0.5">
+        <ul className="max-sm:flex max-sm:flex-1 sm:space-y-0.5">
           {NAV.map(({ to, label, Icon }) => (
-            <li key={to}>
+            <li key={to} className="max-sm:flex-1">
               <NavLink
                 to={to}
                 className={({ isActive }) =>
                   cn(
-                    'flex h-9 items-center gap-3 rounded-lg px-2.5 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-ink max-lg:justify-center',
-                    isActive && 'bg-surface text-ink shadow-[0_0_0_1px_var(--border)] font-medium',
+                    'relative flex h-9 items-center gap-3 rounded-lg px-2.5 text-sm text-nav-muted transition-colors hover:bg-nav-hover hover:text-nav-fg max-lg:justify-center',
+                    'max-sm:h-14 max-sm:flex-col max-sm:gap-1 max-sm:text-[11px]',
+                    isActive && 'bg-nav-active font-medium text-nav-fg',
                   )
                 }
                 title={label}
               >
                 <Icon className="size-[18px] shrink-0" aria-hidden />
-                <span className="flex-1 max-lg:sr-only">{label}</span>
+                <span className="flex-1 max-lg:sr-only max-sm:not-sr-only max-sm:flex-none">{label}</span>
                 {to === '/review' && reviewCount > 0 && (
                   <span
-                    className="rounded-full bg-unverified-bg px-1.5 text-xs font-semibold text-unverified tabular-nums max-lg:absolute max-lg:ml-6 max-lg:-mt-5"
+                    className="rounded-full bg-unverified-bg px-1.5 text-xs font-semibold text-unverified tabular-nums max-lg:absolute max-lg:top-0.5 max-lg:left-1/2 max-lg:ml-1.5"
                     aria-label={`${reviewCount} to review`}
                   >
                     {reviewCount}
@@ -105,13 +107,13 @@ export function AppShell() {
             </li>
           ))}
         </ul>
-        <div className="mt-auto">
+        <div className="sm:mt-auto">
           <Menu
             align="start"
             trigger={
               <button
                 type="button"
-                className="flex h-10 w-full items-center gap-2.5 rounded-lg px-2 text-left text-sm hover:bg-surface-2 data-[state=open]:bg-surface-2 max-lg:justify-center"
+                className="flex h-10 w-full items-center gap-2.5 rounded-lg px-2 text-left text-sm hover:bg-nav-hover data-[state=open]:bg-nav-hover max-lg:justify-center max-sm:h-14 max-sm:px-3"
                 aria-label="Account menu"
               >
                 <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-semibold text-accent">

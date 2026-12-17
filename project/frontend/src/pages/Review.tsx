@@ -56,7 +56,7 @@ export function ReviewPage() {
           >
             {review.data.answersToCheck.map((x) => (
               <Row key={x.answer.id} onClick={() => open(`a:${x.answer.id}`)}>
-                <div className="min-w-0 flex-1">
+                <div className="w-full min-w-0 flex-1">
                   <ChemText compact className="line-clamp-2">
                     {x.question.body}
                   </ChemText>
@@ -99,7 +99,7 @@ export function ReviewPage() {
           >
             {review.data.importResults.map((x) => (
               <Row key={x.id} onClick={() => open(`i:${x.id}`)}>
-                <div className="min-w-0 flex-1">
+                <div className="w-full min-w-0 flex-1">
                   <ChemText compact className="line-clamp-2">
                     {x.questionMd}
                   </ChemText>
@@ -153,7 +153,7 @@ function Row({ children, onClick }: { children: React.ReactNode; onClick: () => 
     <button
       type="button"
       onClick={onClick}
-      className="-mx-3 flex w-[calc(100%+1.5rem)] items-center gap-4 rounded-xl px-3 py-3 text-left hover:bg-surface"
+      className="-mx-3 flex w-[calc(100%+1.5rem)] flex-col items-start gap-2 rounded-xl px-3 py-3 text-left hover:bg-surface sm:flex-row sm:items-center sm:gap-4"
     >
       {children}
     </button>

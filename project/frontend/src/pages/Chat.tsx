@@ -33,6 +33,7 @@ import {
   useChat,
 } from '@/lib/chatStore'
 import { AnswerCard } from '@/components/AnswerCard'
+import { ChapterTile } from '@/components/ChapterTile'
 import { ChemText } from '@/components/ChemText'
 import { MatchPrompt } from '@/components/MatchPrompt'
 import { PaperExportButton } from '@/components/PaperExport'
@@ -593,14 +594,19 @@ function Composer({ onSend, disabled }: { onSend: (t: string) => void; disabled:
 }
 
 const SUGGESTIONS = [
-  'Explain the SN2 mechanism of bromoethane with aqueous KOH, step by step',
-  'Make a 6 question test on aldehydes and ketones',
-  'Write the products of the aldol condensation of ethanal',
+  { text: 'Explain the SN2 mechanism of bromoethane with aqueous KOH, step by step', chapter: 'Haloalkanes' },
+  { text: 'Make a 6 question test on aldehydes and ketones', chapter: 'Aldehydes & Ketones' },
+  { text: 'Write the products of the aldol condensation of ethanal', chapter: 'Aldehydes & Ketones' },
 ]
 
 function Welcome({ onPick }: { onPick: (t: string) => void }) {
   return (
-    <div className="pt-[12vh] pb-8 text-center">
+    <div className="pt-[10vh] pb-8 text-center">
+      <svg viewBox="0 0 32 32" className="mx-auto mb-5 size-14" aria-hidden>
+        <rect width="32" height="32" rx="9" className="fill-nav" />
+        <path d="M16 6l8.66 5v10L16 26l-8.66-5V11z" fill="none" className="stroke-nav-fg" strokeWidth="2" strokeLinejoin="round" />
+        <circle cx="16" cy="16" r="3" className="fill-accent-soft" />
+      </svg>
       <h2 className="font-serif text-[28px] tracking-tight">What are we teaching today?</h2>
       <p className="mx-auto mt-2 max-w-md text-[15px] text-muted">
         Ask a chemistry question to get a draft, or ask for a Paper. Every Question is saved to your bank.
@@ -608,12 +614,13 @@ function Welcome({ onPick }: { onPick: (t: string) => void }) {
       <div className="mx-auto mt-8 flex max-w-lg flex-col gap-2">
         {SUGGESTIONS.map((s) => (
           <button
-            key={s}
+            key={s.text}
             type="button"
-            onClick={() => onPick(s)}
-            className="rounded-xl border border-line px-4 py-2.5 text-left text-sm text-muted transition-colors hover:border-line-strong hover:bg-surface hover:text-ink"
+            onClick={() => onPick(s.text)}
+            className="flex items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2.5 text-left text-sm text-ink transition-colors hover:border-accent hover:bg-accent-soft"
           >
-            {s}
+            <ChapterTile chapter={s.chapter} size="sm" className="size-8 text-[13px]" />
+            {s.text}
           </button>
         ))}
       </div>

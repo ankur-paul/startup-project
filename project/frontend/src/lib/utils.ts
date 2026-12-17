@@ -82,3 +82,19 @@ export function plainText(md: string) {
 export function plural(n: number, one: string, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`
 }
+
+/**
+ * A chapter's tile, styled like an element in the periodic table: a two-letter symbol and one of six hues.
+ * "Aldehydes & Ketones" → "Ak", "Equilibrium" → "Eq". The hue comes from the name, so a chapter keeps its colour.
+ */
+export function chapterSymbol(chapter: string) {
+  const [a = '', b = ''] = chapter.match(/[A-Za-z]+/g) ?? []
+  if (!a) return '?'
+  return a[0]!.toUpperCase() + (b ? b[0]! : (a[1] ?? '')).toLowerCase()
+}
+
+export function chapterHue(chapter: string) {
+  let h = 0
+  for (const ch of chapter.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+  return (h % 6) + 1
+}

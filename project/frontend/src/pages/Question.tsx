@@ -7,6 +7,7 @@ import type { Answer, AnswerStyle, Question } from '@/lib/types'
 import { BUILT_IN_STYLES, cn, plural, STYLE_LABELS, styleKey, styleLabel } from '@/lib/utils'
 import { AnswerCard } from '@/components/AnswerCard'
 import { AnswerEditor } from '@/components/AnswerEditor'
+import { ChapterTile } from '@/components/ChapterTile'
 import { ChemText } from '@/components/ChemText'
 import { StatusIcon } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
@@ -117,7 +118,7 @@ export function QuestionPage() {
           <EmptyState
             title="No answer yet."
             action={
-              <div className="flex gap-2">
+              <div className="flex flex-wrap justify-center gap-2">
                 <Button variant="primary" onClick={() => setCreating({ style: 'short', mode: 'write' })}>
                   <PenLine className="size-4" /> Write an answer
                 </Button>
@@ -272,7 +273,12 @@ function Tags({ question }: { question: Question }) {
   if (!editing)
     return (
       <div className="mt-2 flex flex-wrap items-center gap-x-2 text-sm text-muted">
-        {question.chapter && <span>{question.chapter}</span>}
+        {question.chapter && (
+          <span className="inline-flex items-center gap-1.5">
+            <ChapterTile chapter={question.chapter} size="sm" />
+            {question.chapter}
+          </span>
+        )}
         {question.topics.map((t) => (
           <span key={t} className="before:mr-2 before:content-['·']">
             {t}

@@ -33,6 +33,13 @@ const PAIRS = [
   ['verified-fg', 'surface-2'],
   ['unverified-fg', 'surface'],
   ['used-fg', 'surface'],
+  // The navigation bar (white and muted text on indigo, at rest, hovered and active).
+  ['nav-fg', 'nav-bg'],
+  ['nav-muted', 'nav-bg'],
+  ['nav-muted', 'nav-hover'],
+  ['nav-fg', 'nav-active'],
+  // Chapter tiles.
+  ...[1, 2, 3, 4, 5, 6].map((n) => [`el-${n}-fg`, `el-${n}-bg`]),
 ]
 let failed = 0
 for (const [name, sel] of [['light', ':root'], ['dark', '.dark']]) {

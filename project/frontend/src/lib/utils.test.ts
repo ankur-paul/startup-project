@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Answer, AnswerStyle, VerificationStatus } from './types'
-import { attentionStatus, sortByStyle } from './utils'
+import { attentionStatus, sortByStyle, chapterHue, chapterSymbol } from './utils'
 
 const answer = (status: VerificationStatus, style: AnswerStyle = 'short', customStyleName?: string) =>
   ({ status, style, customStyleName }) as Answer
@@ -50,5 +50,22 @@ describe('sortByStyle', () => {
       'Board exam',
       'viva',
     ])
+  })
+})
+
+describe('chapterSymbol and chapterHue', () => {
+  it('makes a two-letter symbol like an element', () => {
+    expect(chapterSymbol('Aldehydes & Ketones')).toBe('Ak')
+    expect(chapterSymbol('Equilibrium')).toBe('Eq')
+    expect(chapterSymbol('Haloalkanes and Haloarenes')).toBe('Ha')
+    expect(chapterSymbol('p-Block Elements')).toBe('Pb')
+    expect(chapterSymbol('123')).toBe('?')
+  })
+  it('gives a chapter the same hue every time, one of six', () => {
+    expect(chapterHue('Equilibrium')).toBe(chapterHue('equilibrium'))
+    for (const c of ['Equilibrium', 'Redox Reactions', 'Chemical Bonding']) {
+      expect(chapterHue(c)).toBeGreaterThanOrEqual(1)
+      expect(chapterHue(c)).toBeLessThanOrEqual(6)
+    }
   })
 })
