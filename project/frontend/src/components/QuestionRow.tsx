@@ -1,11 +1,20 @@
+import { Fragment, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import type { ReactNode } from 'react'
 import type { Question } from '@/lib/types'
-import { bestStatus, cn, plural } from '@/lib/utils'
+import { useReview } from '@/lib/queries'
+import { attentionStatus, cn, sortByStyle, styleKey, styleLabel } from '@/lib/utils'
 import { ChemText } from './ChemText'
-import { StatusBadge } from './StatusBadge'
+import { StatusBadge, StatusIcon } from './StatusBadge'
 
-/** One line in a list: Question (2 lines), chapter, best status, Answer count (PLAN §4). */
+const MAX_STYLES = 3
+
+/**
+ * One line in a list: Question (2 lines); chapter, each Answer Style with its status icon, and a link to a pending
+ * Possible Duplicate; the status that most needs attention (PLAN §4, ASSUMPTIONS A36).
+ *
+ * The whole row is clickable, but the duplicate link can't sit inside the row's own link, so the row link is
+ * stretched over the row with `::after` and the duplicate link is lifted above it.
+ */
 export function QuestionRow({
   question,
   to,
@@ -22,37 +31,81 @@ export function QuestionRow({
   trailing?: ReactNode
   className?: string
 }) {
-  const inner = (
-    <>
-      <div className="min-w-0 flex-1">
-        <ChemText compact className="line-clamp-2 text-[15px]">
-          {question.body}
-        </ChemText>
-        <div className="mt-1 flex items-center gap-2 text-xs text-muted">
-          {question.chapter && <span>{question.chapter}</span>}
-          {question.chapter && question.answers.length > 0 && <span aria-hidden>·</span>}
-          {question.answers.length > 0 && <span>{plural(question.answers.length, 'answer')}</span>}
-        </div>
-      </div>
-      <StatusBadge status={bestStatus(question)} />
-    </>
+  const duplicateId = usePendingDuplicate(question.id)
+  const answers = sortByStyle(question.answers)
+  const shown = answers.slice(0, MAX_STYLES)
+  const more = answers.length - shown.length
+
+  const meta: ReactNode[] = []
+  if (question.chapter) meta.push(<span key="chapter">{question.chapter}</span>)
+  for (const a of shown)
+    meta.push(
+      <span key={styleKey(a.style, a.customStyleName)} className="inline-flex items-center gap-1">
+        {styleLabel(a.style, a.customStyleName)}
+        <StatusIcon status={a.status} />
+      </span>,
+    )
+  if (more > 0) meta.push(<span key="more">+{more}</span>)
+  if (duplicateId)
+    meta.push(
+      <Link
+        key="duplicate"
+        to={`/review?item=d:${duplicateId}`}
+        className="relative z-10 rounded-sm underline-offset-2 hover:text-unverified hover:underline"
+      >
+        Possible duplicate
+      </Link>,
+    )
+
+  const stretch = cn(
+    'text-left after:absolute after:inset-0 after:rounded-xl after:content-[""]',
+    'focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-accent',
   )
-  const cls = cn(
-    'group flex items-center gap-4 rounded-xl px-3 py-3.5 -mx-3 text-left transition-colors hover:bg-surface',
-    className,
+  const body = (
+    <ChemText compact className="line-clamp-2 text-[15px]">
+      {question.body}
+    </ChemText>
   )
+
   return (
     <div className="flex items-center gap-2">
-      {to ? (
-        <Link to={to} state={state} className={cn(cls, 'flex-1')}>
-          {inner}
-        </Link>
-      ) : (
-        <button type="button" onClick={onClick} className={cn(cls, 'flex-1')}>
-          {inner}
-        </button>
-      )}
+      <div
+        className={cn(
+          'relative -mx-3 flex flex-1 items-center gap-4 rounded-xl px-3 py-3.5 transition-colors hover:bg-surface',
+          className,
+        )}
+      >
+        <div className="min-w-0 flex-1">
+          {to ? (
+            <Link to={to} state={state} className={cn(stretch, 'block')}>
+              {body}
+            </Link>
+          ) : (
+            <button type="button" onClick={onClick} className={cn(stretch, 'block w-full')}>
+              {body}
+            </button>
+          )}
+          {meta.length > 0 && (
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+              {meta.map((m, i) => (
+                <Fragment key={i}>
+                  {i > 0 && <span aria-hidden>·</span>}
+                  {m}
+                </Fragment>
+              ))}
+            </div>
+          )}
+        </div>
+        <StatusBadge status={attentionStatus(question)} />
+      </div>
       {trailing}
     </div>
   )
+}
+
+/** The id of a pending Possible Duplicate this Question is part of. Nothing while Review loads or if it fails. */
+function usePendingDuplicate(questionId: string) {
+  const review = useReview()
+  return review.data?.possibleDuplicates.find((d) => d.newQuestion.id === questionId || d.candidate.id === questionId)
+    ?.id
 }
