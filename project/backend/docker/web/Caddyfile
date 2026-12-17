@@ -1,0 +1,28 @@
+# Same routing as the Vite dev proxy (project/frontend/vite.config.ts): /api/... goes to FastAPI with /api stripped,
+# /files/... goes there unchanged, everything else is the frontend. SITE_ADDRESS is the public host name (Caddy gets
+# its certificate), or :80 for a plain-HTTP local run.
+{$SITE_ADDRESS} {
+	request_header X-Request-ID {http.request.uuid}
+
+	handle_path /api/* {
+		# flush_interval -1: chat replies are SSE, pass each event on at once.
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle /files/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		root * /srv
+		encode zstd gzip
+		# Vite puts a content hash in every asset name, so assets can be cached for good; index.html never.
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		header /index.html Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

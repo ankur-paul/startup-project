@@ -25,7 +25,10 @@ when the Answer's latest `verification_event` is an `approve` made within the wi
 `app/storage.py` gives `storage_path(area, name)` and `file_url(area, name)`; files are served at
 `GET /files/{area}/{name}`, behind the session.
 
-**A6. Hosting is decided inside T26**, which stops at `BLOCKED (needs human: pick host)`.
+**A6. Hosting: one AWS Lightsail instance in Mumbai runs the whole app** (decided in T26, 2026-12-17). Docker
+Compose runs Postgres with pgvector, the API, the worker and Caddy, which serves the frontend and gets the HTTPS
+certificate. Frontend and API share one origin (A43). The Teacher is in India, so Mumbai. No Vercel: one machine,
+one link, and no proxy between the browser and the chat stream. `docs/deploy.md` has the steps (approved 2026-12-17).
 
 **A7. Tooling and tests.** `uv`, `ruff`, Python 3.12, `pytest` + `pytest-asyncio`. Tests use the database
 `copilot_test` in the compose Postgres, migrated with Alembic once per test session; each test runs in a
@@ -216,3 +219,8 @@ bends PLAN §2 rule 4 on purpose: it tells the Teacher how big a chapter is befo
 false), so the Bank's "No chapter" section (A40) can load its Questions. It's a field of `search.QuestionFilters`, so
 search and list both honour it. Sending it together with `chapter` is 422. Added after the T29–T32 split was approved
 (approved 2026-12-15).
+
+**A43. Caddy, not FastAPI, serves the frontend.** The frontend's own paths (`/papers`, `/settings`) are also API
+paths, so one server can't serve both at the root. Caddy routes like the Vite dev proxy: `/api/*` to FastAPI with
+the prefix stripped, `/files/*` to FastAPI unchanged, everything else to the built frontend with `index.html` as the
+fallback. `FRONTEND_DIST` is removed. Changes T26's Scope (approved 2026-12-17).

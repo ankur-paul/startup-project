@@ -1,5 +1,5 @@
 # T26 — Trial readiness: production image, end-to-end check, deploy
-**Status:** TODO
+**Status:** IN PROGRESS
 **Prereqs:** T12, T16, T17, T23, T24, T25 · **Branch:** t26-trial-ready
 
 ## Goal
