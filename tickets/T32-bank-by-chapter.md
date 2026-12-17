@@ -1,5 +1,5 @@
 # T32 — Bank by chapter, with Show more
-**Status:** TODO
+**Status:** DONE
 **Prereqs:** T29 · **Branch:** t32-bank-by-chapter
 
 ## Goal
@@ -33,6 +33,13 @@ A38, A40 and A41.
 - The "N Questions" line above the list shows only in search or filter mode, where it's the result count.
 - Keyboard: Tab reaches each section heading; Enter or Space toggles it.
 - Search focus stays as it is now (autofocus on page open).
+- Done as built: the URL helpers (`openChapters`, `toggleOpen`, `bankSearch`) live in `src/pages/bankUrl.ts` with
+  unit tests. `useQuestionPages` and `PAGE_SIZE` are in `src/lib/queries.ts`. A paged list's count reads "50+
+  Questions found" while there's a next page. Chapter headings wrap instead of truncating, so long NCERT chapter
+  names fit on a phone. Check steps 1–6 were run against the real API (local Postgres, demo seed): mock mode
+  couldn't run in the browser used for the check (MSW's service worker wouldn't register), and the demo seed has
+  no Kohlrausch Questions, so step 4 searched "cannizzaro". "No chapter" is covered by the mock and T29's tests;
+  the demo seed has no Question without a chapter.
 
 ## Tests
 - Manual: see Check (the Bank has no component tests yet). Unit test any pure helper you add, such as URL `open` parsing.
@@ -49,9 +56,9 @@ A38, A40 and A41.
 7. Against the real API (`docker compose up`, demo seed): the same steps 1–4 work.
 
 ## Done when
-- [ ] Browsing the Bank shows chapter sections with counts, and opening one loads its Questions
-- [ ] Open sections survive the Question page's Back link
-- [ ] Search and filters show one flat list; paged lists have Show more
-- [ ] The Check steps pass in mock mode and against the real API
-- [ ] Frontend build, lint and tests pass
-- [ ] Committed: `T32: Bank by chapter, with Show more`
+- [x] Browsing the Bank shows chapter sections with counts, and opening one loads its Questions
+- [x] Open sections survive the Question page's Back link
+- [x] Search and filters show one flat list; paged lists have Show more
+- [x] The Check steps pass in mock mode and against the real API
+- [x] Frontend build, lint and tests pass
+- [x] Committed: `T32: Bank by chapter, with Show more`

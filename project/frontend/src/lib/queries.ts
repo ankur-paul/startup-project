@@ -1,4 +1,4 @@
-import { QueryClient, useQuery, type QueryKey } from '@tanstack/react-query'
+import { QueryClient, useInfiniteQuery, useQuery, type QueryKey } from '@tanstack/react-query'
 import { api, ApiError } from './api'
 import type { QuestionFilters } from './types'
 
@@ -18,6 +18,7 @@ export const keys = {
   conversations: ['conversations'] as const,
   conversation: (id: string) => ['conversations', id] as const,
   questions: (f: QuestionFilters) => ['questions', f] as const,
+  questionPages: (f: QuestionFilters) => ['questions', 'pages', f] as const,
   question: (id: string) => ['question', id] as const,
   tags: ['tags'] as const,
   chapters: ['chapters'] as const,
@@ -46,6 +47,25 @@ export const useReviewCount = () => {
 }
 export const useQuestions = (f: QuestionFilters) =>
   useQuery({ queryKey: keys.questions(f), queryFn: () => api.questions(f), placeholderData: (prev) => prev })
+
+/** How many Questions a Bank list loads at a time (A38). */
+export const PAGE_SIZE = 50
+
+/**
+ * A Bank list, `PAGE_SIZE` at a time: `fetchNextPage` loads the next page while the last one was full.
+ * With `q`, the API returns the best 50 in one go and there's no next page (A38). Keyed under
+ * `'questions'`, so `invalidateBank` refreshes it.
+ */
+export const useQuestionPages = (f: QuestionFilters, { enabled = true } = {}) =>
+  useInfiniteQuery({
+    queryKey: keys.questionPages(f),
+    queryFn: ({ pageParam }) =>
+      f.q ? api.questions(f) : api.questions({ ...f, limit: PAGE_SIZE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (last, all) => (!f.q && last.length === PAGE_SIZE ? all.length * PAGE_SIZE : undefined),
+    placeholderData: (prev) => prev,
+    enabled,
+  })
 export const useQuestion = (id: string | undefined) =>
   useQuery({ queryKey: keys.question(id ?? ''), queryFn: () => api.question(id!), enabled: !!id })
 export const useTags = () => useQuery({ queryKey: keys.tags, queryFn: api.tags })
