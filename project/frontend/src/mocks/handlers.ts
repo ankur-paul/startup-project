@@ -1,6 +1,6 @@
 // MSW handlers implementing PLAN §8 against the in-memory mock db.
 import { delay, http, HttpResponse, type HttpResponseResolver, type PathParams } from 'msw'
-import type { AnswerStyle, ChatEvent, DisplayStatus, PaperListItem, Question, Settings } from '@/lib/types'
+import type { AnswerStyle, ChapterSummary, ChatEvent, DisplayStatus, PaperListItem, Question, Settings } from '@/lib/types'
 import { encodeEvent } from '@/lib/sse'
 import { afterMatchDecision, agentTurn } from './agent'
 import {
@@ -132,11 +132,13 @@ function reviewData() {
 function matchesFilters(q: Question, url: URL) {
   const status = url.searchParams.get('status') as DisplayStatus | null
   const chapter = url.searchParams.get('chapter')
+  const noChapter = url.searchParams.get('no_chapter') === 'true'
   const topic = url.searchParams.get('topic')
   const style = url.searchParams.get('style') as AnswerStyle | null
   if (status === 'none' && q.answers.length) return false
   if (status && status !== 'none' && !q.answers.some((a) => a.status === status)) return false
   if (chapter && q.chapter !== chapter) return false
+  if (noChapter && q.chapter) return false
   if (topic && !q.topics.includes(topic)) return false
   if (style && !q.answers.some((a) => a.style === style)) return false
   return true
@@ -271,10 +273,45 @@ export const handlers = [
       await wait()
       const url = new URL(request.url)
       const q = url.searchParams.get('q')?.trim()
-      const list = q
-        ? searchQuestions(q).filter((r) => r.score >= 0.34).map((r) => r.q)
-        : [...liveQuestions()].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      return HttpResponse.json(list.filter((x) => matchesFilters(x, url)).map(hydrate))
+      if (url.searchParams.get('no_chapter') === 'true' && url.searchParams.get('chapter'))
+        return err(422, 'validation_error', 'no_chapter: Choose a chapter or No chapter, not both.')
+      const rawLimit = url.searchParams.get('limit')
+      const limit = rawLimit === null ? null : Number(rawLimit)
+      const offset = Number(url.searchParams.get('offset') ?? 0)
+      if ((limit !== null && !(Number.isInteger(limit) && limit >= 1 && limit <= 100)) || !(offset >= 0))
+        return err(422, 'validation_error', 'limit: Input should be between 1 and 100')
+      if (q) {
+        // Search: the best 50, best first; limit and offset are ignored (A38).
+        const found = searchQuestions(q).filter((r) => r.score >= 0.34).map((r) => r.q)
+        return HttpResponse.json(found.filter((x) => matchesFilters(x, url)).slice(0, 50).map(hydrate))
+      }
+      const list = [...liveQuestions()]
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+        .filter((x) => matchesFilters(x, url))
+        .slice(offset, limit === null ? undefined : offset + limit)
+      return HttpResponse.json(list.map(hydrate))
+    }),
+  ),
+  http.get(
+    A('/chapters'),
+    guard(async () => {
+      await wait()
+      const sections = new Map<string | null, ChapterSummary>()
+      for (const q of liveQuestions()) {
+        const chapter = q.chapter || null
+        const s = sections.get(chapter) ?? { chapter, questionCount: 0, toCheckCount: 0 }
+        s.questionCount++
+        // Its Bank row isn't Verified (A36): no Answer, or one that is Unverified or Used Unreviewed.
+        if (!q.answers.length || q.answers.some((a) => a.status !== 'verified')) s.toCheckCount++
+        sections.set(chapter, s)
+      }
+      return HttpResponse.json(
+        [...sections.values()].sort(
+          (a, b) =>
+            Number(a.chapter === null) - Number(b.chapter === null) ||
+            (a.chapter ?? '').localeCompare(b.chapter ?? '', undefined, { sensitivity: 'base' }),
+        ),
+      )
     }),
   ),
   http.get(

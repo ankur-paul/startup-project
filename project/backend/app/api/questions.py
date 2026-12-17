@@ -1,4 +1,5 @@
-"""Questions: search, detail, tags, delete, new Answers (`/questions`, `/tags`). T05, T09, T23.
+"""Questions: search, detail, tags, chapters, delete, new Answers (`/questions`, `/tags`,
+`/chapters`). T05, T09, T23, T29.
 
 Routes carry their full path; main.py includes this router with no prefix. No business logic here:
 routes call `TeacherBank` and serialise. Deleted and merged Questions answer 404.
@@ -6,7 +7,7 @@ routes call `TeacherBank` and serialise. Deleted and merged Questions answer 404
 
 import uuid
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Response
 
 from app.agent.drafting import draft_answer
 from app.api import schemas, serializers
@@ -29,17 +30,39 @@ async def list_questions(
     topic: str | None = None,
     style: AnswerStyle | None = None,
     q: str | None = None,
+    no_chapter: bool = False,
+    limit: int | None = Query(None, ge=1, le=100),
+    offset: int = Query(0, ge=0),
 ) -> list[schemas.Question]:
-    """With `q`: the best `SEARCH_LIMIT` matches, best first. Without: all of them, newest first.
+    """With `q`: the best `SEARCH_LIMIT` matches, best first; `limit`/`offset` are ignored.
+    Without: newest first, paged by `limit`/`offset` (A38), or all of them without `limit`.
 
-    `status=none`: Questions with no Answer (in `style`, if given).
+    `status=none`: Questions with no Answer (in `style`, if given). `no_chapter=true`: Questions
+    with no chapter (A42); it can't be sent with `chapter`.
     """
-    filters = QuestionFilters(status=status, chapter=chapter, topic=topic, style=style)
+    if no_chapter and chapter is not None:
+        raise AppError(
+            422, "validation_error", "no_chapter: Choose a chapter or No chapter, not both."
+        )
+    filters = QuestionFilters(
+        status=status, chapter=chapter, topic=topic, style=style, no_chapter=no_chapter
+    )
     if q is not None and q.strip():
         questions = await bank.search(q, SEARCH_LIMIT, filters)
     else:
-        questions = await bank.list_questions(filters)
+        questions = await bank.list_questions(filters, limit=limit, offset=offset)
     return await serializers.questions_out(bank.session, questions)
+
+
+@router.get("/chapters", response_model=list[schemas.ChapterSummary])
+async def chapters(bank: Bank) -> list[schemas.ChapterSummary]:
+    """The Bank's chapter sections: each chapter with its Question count and how many need
+    attention, sorted ignoring case, "No chapter" (`null`) last (A39).
+    """
+    return [
+        schemas.ChapterSummary(chapter=c, question_count=n, to_check_count=t)
+        for c, n, t in await bank.chapter_summaries()
+    ]
 
 
 @router.get("/tags", response_model=schemas.Tags)

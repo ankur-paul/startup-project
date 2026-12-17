@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bank import embedder
@@ -42,6 +42,8 @@ class QuestionFilters:
     chapter: str | None = None
     topic: str | None = None
     style: AnswerStyle | None = None
+    # Only Questions with no chapter: the Bank's "No chapter" section (A42).
+    no_chapter: bool = False
 
 
 @dataclass(frozen=True)
@@ -66,21 +68,40 @@ def matching(teacher_id: uuid.UUID, filters: QuestionFilters | None) -> list[Any
     conditions = list(live(teacher_id))
     if filters.chapter is not None:
         conditions.append(Question.chapter == filters.chapter)
+    if filters.no_chapter:
+        conditions.append(Question.chapter.is_(None))
     if filters.topic is not None:
         conditions.append(Question.topics.any_() == filters.topic)
     if filters.status == NO_ANSWER:
-        answer = exists().where(Answer.question_id == Question.id)
-        if filters.style is not None:
-            answer = answer.where(Answer.style == filters.style)
-        conditions.append(~answer)
+        conditions.append(~has_answer(style=filters.style))
     elif filters.status is not None or filters.style is not None:
-        answer = exists().where(Answer.question_id == Question.id)
-        if filters.status is not None:
-            answer = answer.where(Answer.status == filters.status)
-        if filters.style is not None:
-            answer = answer.where(Answer.style == filters.style)
-        conditions.append(answer)
+        statuses = None if filters.status is None else [filters.status]
+        conditions.append(has_answer(statuses=statuses, style=filters.style))
     return conditions
+
+
+def has_answer(
+    *, statuses: Sequence[VerificationStatus] | None = None, style: AnswerStyle | None = None
+) -> Any:
+    """The Question has an Answer with one of `statuses` (any, if None), in `style` (any, if None).
+    Negate it for "Needs an answer".
+    """
+    answer = exists().where(Answer.question_id == Question.id)
+    if statuses is not None:
+        answer = answer.where(Answer.status.in_(statuses))
+    if style is not None:
+        answer = answer.where(Answer.style == style)
+    return answer
+
+
+def needs_attention() -> Any:
+    """The Question's Bank row status (A36) isn't Verified: it has no Answer, or an Answer that is
+    Unverified or Used Unreviewed. `ChapterSummary.to_check_count` counts these (A39).
+    """
+    return or_(
+        ~has_answer(),
+        has_answer(statuses=[VerificationStatus.unverified, VerificationStatus.used_unreviewed]),
+    )
 
 
 async def search(

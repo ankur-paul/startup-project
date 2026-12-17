@@ -67,14 +67,41 @@ class TeacherBank:
         """Live Questions that pass `filters`, best match for `query` first (`search.search`)."""
         return await _search(self.session, self.teacher_id, query, limit, filters)
 
-    async def list_questions(self, filters: QuestionFilters | None = None) -> list[Question]:
-        """Live Questions that pass `filters`, newest first."""
+    async def list_questions(
+        self, filters: QuestionFilters | None = None, limit: int | None = None, offset: int = 0
+    ) -> list[Question]:
+        """Live Questions that pass `filters`, newest first. `limit`/`offset` page them (A38);
+        without `limit`, every one after `offset`.
+        """
         query = (
             select(Question)
             .where(*search.matching(self.teacher_id, filters))
             .order_by(Question.created_at.desc(), Question.id.desc())
+            .offset(offset)
         )
+        if limit is not None:
+            query = query.limit(limit)
         return list(await self.session.scalars(query))
+
+    async def chapter_summaries(self) -> list[tuple[str | None, int, int]]:
+        """`(chapter, question_count, to_check_count)` for every chapter of the live Questions:
+        the Bank's chapter sections (A39). Sorted ignoring case, with no chapter (`None`) last.
+        `to_check_count` counts Questions whose Bank row isn't Verified (`search.needs_attention`).
+        """
+        rows = await self.session.execute(
+            select(
+                Question.chapter,
+                func.count(),
+                func.count().filter(search.needs_attention()),
+            )
+            .where(*search.live(self.teacher_id))
+            .group_by(Question.chapter)
+        )
+        summaries = [(chapter, int(count), int(to_check)) for chapter, count, to_check in rows]
+        return sorted(
+            summaries,
+            key=lambda s: (s[0] is None, (s[0] or "").casefold(), s[0] or ""),
+        )
 
     async def tags(self) -> tuple[list[str], list[str]]:
         """The distinct chapters and topics of live Questions, each sorted ignoring case: the

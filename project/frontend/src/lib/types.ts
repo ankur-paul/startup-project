@@ -173,6 +173,19 @@ export interface QuestionFilters {
   chapter?: string
   topic?: string
   style?: AnswerStyle
+  /** Only Questions with no chapter (A42). Not with `chapter`. */
+  noChapter?: boolean
+  /** Page size, 1–100 (A38). Without it, every match. Ignored when `q` is set. */
+  limit?: number
+  offset?: number
+}
+
+/** GET /chapters: one Bank chapter section, sorted ignoring case, `null` ("No chapter") last (A39). */
+export interface ChapterSummary {
+  chapter: string | null
+  questionCount: number
+  /** Questions whose Bank row status (A36) isn't Verified. */
+  toCheckCount: number
 }
 
 /** What `POST /papers/:id/export` writes: Word files, or the same files as PDFs. */

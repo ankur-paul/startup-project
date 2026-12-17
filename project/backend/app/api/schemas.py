@@ -157,6 +157,14 @@ class Tags(Schema):
     topics: list[str]
 
 
+class ChapterSummary(Schema):
+    """`GET /chapters`: one Bank chapter section (A39). `chapter` is None for "No chapter"."""
+
+    chapter: str | None
+    question_count: int
+    to_check_count: int  # Questions whose Bank row status (A36) isn't Verified
+
+
 class UpdateQuestionTagsRequest(Schema):
     """`PATCH /questions/:id`. Fields left out stay as they are."""
 
