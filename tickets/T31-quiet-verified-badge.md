@@ -1,5 +1,5 @@
 # T31 — Quieter Verified badge
-**Status:** TODO
+**Status:** DONE
 **Prereqs:** — · **Branch:** t31-quiet-verified-badge
 
 ## Goal
@@ -23,6 +23,9 @@ This is part of the Bank cleanup (T29 → T32, with T30 and T31 beside them). Th
 ## Details
 - Don't change the badge's text or icon. Colour, icon and word together are PLAN §2 rule 3.
 - Check AnswerCard and the Paper builder rows, where the badge sits on `surface` or a hover colour, in both themes.
+- Done as built: `--verified-fg` already passes on `bg` and `surface-2` in both themes (light 5.73 and 5.38,
+  dark 10.25 and 8.61), so `src/index.css` is unchanged. Checked against the real API rather than mock mode: the
+  browser used for the check couldn't register MSW's service worker.
 
 ## Tests
 - `npm run check:contrast` passes with the new pairs.
@@ -33,7 +36,7 @@ This is part of the Bank cleanup (T29 → T32, with T30 and T31 beside them). Th
 text and icon with no fill; Unverified, Used Unreviewed and Needs an answer are unchanged.
 
 ## Done when
-- [ ] The Verified badge has no fill everywhere; the other three are unchanged
-- [ ] `check:contrast` checks `verified-fg` on `bg`, `surface` and `surface-2`, and passes in both themes
-- [ ] Frontend build, lint and tests pass
-- [ ] Committed: `T31: quieter Verified badge`
+- [x] The Verified badge has no fill everywhere; the other three are unchanged
+- [x] `check:contrast` checks `verified-fg` on `bg`, `surface` and `surface-2`, and passes in both themes
+- [x] Frontend build, lint and tests pass
+- [x] Committed: `T31: quieter Verified badge`

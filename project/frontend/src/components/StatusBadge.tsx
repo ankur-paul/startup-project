@@ -3,8 +3,9 @@ import type { DisplayStatus } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 // Colour + icon + word, never colour alone (PLAN §2.3, §10).
+// Verified is the quiet badge: no fill and no left padding, so the ones that need work stand out (A37).
 export const STATUS_META: Record<DisplayStatus, { label: string; Icon: typeof Check; cls: string; text: string }> = {
-  verified: { label: 'Verified', Icon: Check, cls: 'bg-verified-bg text-verified', text: 'text-verified' },
+  verified: { label: 'Verified', Icon: Check, cls: 'text-verified pl-0', text: 'text-verified' },
   unverified: { label: 'Unverified', Icon: AlertCircle, cls: 'bg-unverified-bg text-unverified', text: 'text-unverified' },
   used_unreviewed: { label: 'Used Unreviewed', Icon: AlertTriangle, cls: 'bg-used-bg text-used', text: 'text-used' },
   none: { label: 'Needs an answer', Icon: Circle, cls: 'bg-none-bg text-none', text: 'text-none' },
