@@ -1,5 +1,5 @@
 # T30 — Bank rows show what needs doing
-**Status:** IN PROGRESS
+**Status:** DONE
 **Prereqs:** — · **Branch:** t30-bank-rows
 
 ## Goal
@@ -33,6 +33,12 @@ Frontend only:
   the Question page's style tabs already do.
 - A Question with no Answers shows no style list, just the chapter and the "Needs an answer" badge.
 - When `useReview` hasn't loaded or fails, rows show no duplicate marker. They mustn't wait for it or show an error.
+- Done as built: styles follow `BUILT_IN_STYLES` order as Scope says, so the SN1 row reads `Short ! · Step-by-step ✓`
+  (the Check's example has them the other way round). `sortByStyle` in `utils.ts` does the ordering. The row link
+  is stretched over the row with `::after`, and the duplicate link sits above it, so the two links are siblings.
+  `QuestionRow.test.tsx` renders rows for the style list, `+N`, no Answers and the duplicate link. Checked against
+  the mock seed in a test and against the real API in the browser; mock mode itself couldn't run there (MSW's
+  service worker wouldn't register).
 
 ## Tests
 - `src/lib/utils.test.ts` (new): `attentionStatus` for no Answers, all Verified, Verified + Unverified, Verified +
@@ -46,7 +52,7 @@ Frontend only:
 - Questions with only Verified Answers still show ✓ Verified.
 
 ## Done when
-- [ ] Bank rows show the status that most needs attention, and each style with its icon
-- [ ] Rows in a pending Possible Duplicate link to it in Review
-- [ ] `attentionStatus` unit tests pass; frontend build, lint and tests pass
-- [ ] Committed: `T30: Bank rows show the status that needs attention, styles and duplicates`
+- [x] Bank rows show the status that most needs attention, and each style with its icon
+- [x] Rows in a pending Possible Duplicate link to it in Review
+- [x] `attentionStatus` unit tests pass; frontend build, lint and tests pass
+- [x] Committed: `T30: Bank rows show the status that needs attention, styles and duplicates`
