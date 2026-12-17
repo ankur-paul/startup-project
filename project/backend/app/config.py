@@ -36,7 +36,6 @@ class Settings(BaseSettings):
     STORAGE_DIR: Path = Path("storage")
     MAX_UPLOAD_MB: int = 20
     MAX_UNZIPPED_MB: int = 100
-    FRONTEND_DIST: Path | None = None
 
     # --- bank ---
     UNDO_WINDOW_SECONDS: int = 300  # A4

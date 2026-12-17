@@ -1,5 +1,5 @@
 # T26 — Trial readiness: production image, end-to-end check, deploy
-**Status:** TODO
+**Status:** DONE
 **Prereqs:** T12, T16, T17, T23, T24, T25 · **Branch:** t26-trial-ready
 
 ## Goal
@@ -26,6 +26,21 @@ Paths under `project/backend/`.
 - Hosting isn't chosen (PLAN.md §13). Build everything host-neutral, then set
   `**Status:** BLOCKED (needs human: pick host)` until the user picks one; finish the deploy afterwards.
 - This is the integration ticket: the smoke script is the end-to-end click-through for the pass.
+- Done as built: deployed to AWS Lightsail in Mumbai (`chem-copilot`, 4 GB, static IP 52.66.161.51) at
+  `https://52-66-161-51.sslip.io` (A6). No domain yet: changing `SITE_ADDRESS` and `PUBLIC_ORIGIN` in the server's
+  `.env` moves it.
+- Done as built: Caddy serves the frontend, not FastAPI (A43): the frontend's own paths (`/papers`) are also API
+  paths. Caddy routes like the Vite dev proxy, so `tests/test_static.py` wasn't written and `FRONTEND_DIST` is gone.
+  The live checks cover it: `/papers` returns the app, `/api/health` the API.
+- Done as built: the smoke script logs in as a separate smoke Teacher and accepts the imported Questions from Review
+  before searching (a file that isn't own checked work goes to Review). Passed locally and on the live URL on
+  2026-12-17.
+- Done as built: the demo account (`demo@example.com`, seeded with `seed-demo` and one Paper) stands in for the
+  Teacher's account for now (A44). Create the real one with `docs/deploy.md` step 5.
+- Done as built: backups are Lightsail's daily snapshots (7 kept). The nightly `pg_dump` cron in `docs/deploy.md`
+  is optional and not set up.
+- Done as built: unexpected errors return and log an `X-Request-ID`. The `AppError` messages already read as plain
+  words; none changed.
 
 ## Tests
 - `tests/test_static.py`: with `FRONTEND_DIST` pointing at a tiny fake build, `/` serves `index.html` and
@@ -37,8 +52,8 @@ Paths under `project/backend/`.
 step OK; after deploy, the same script passes against the real URL and the Teacher can log in.
 
 ## Done when
-- [ ] Production image builds and runs API and worker
-- [ ] Frontend served from the same origin with secure cookies
-- [ ] `scripts/smoke.sh` passes locally and against the deployed URL
-- [ ] `openapi.json` committed and shared with the frontend side
-- [ ] Committed: `T26: trial readiness`
+- [x] Production image builds and runs API and worker
+- [x] Frontend served from the same origin with secure cookies
+- [x] `scripts/smoke.sh` passes locally and against the deployed URL
+- [x] `openapi.json` committed and shared with the frontend side
+- [x] Committed: `T26: trial readiness`

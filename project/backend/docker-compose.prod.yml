@@ -1,0 +1,81 @@
+# Production (T26): Postgres with pgvector, the API, the worker and Caddy (HTTPS + the built frontend), on one
+# machine. Values come from .env next to this file; docs/deploy.md lists them.
+#
+#   docker compose -f docker-compose.prod.yml up -d --build
+x-app: &app
+  build:
+    context: .
+    dockerfile: Dockerfile.prod
+  image: copilot-backend:latest
+  restart: unless-stopped
+  volumes:
+    - storage:/data/storage
+  environment:
+    DATABASE_URL: postgresql+asyncpg://copilot:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/copilot
+    STORAGE_DIR: /data/storage
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY}
+    SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET}
+    ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+    COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    ALLOWED_ORIGINS: '["${PUBLIC_ORIGIN:?set PUBLIC_ORIGIN, e.g. https://example.com}"]'
+    CENTRE_NAME: ${CENTRE_NAME:-Chemistry Classes}
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: docker.io/pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: copilot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: copilot
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U copilot -d copilot"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Migrates on every start, then serves. The worker waits for the API's first health check.
+  api:
+    <<: *app
+    command: sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips '*'"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  worker:
+    <<: *app
+    command: python -m app.worker
+    depends_on:
+      api:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ../frontend
+      dockerfile: ../backend/docker/web/Dockerfile
+    image: copilot-web:latest
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS, e.g. example.com}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./docker/web/Caddyfile:/etc/caddy/Caddyfile:ro,z
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  storage:
+  caddy_data:
+  caddy_config:

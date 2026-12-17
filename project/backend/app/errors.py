@@ -4,6 +4,7 @@ Raise `AppError(status, code, message)` anywhere; `message` is plain words the U
 """
 
 import logging
+import uuid
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -54,9 +55,20 @@ async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResp
     return error_response(422, "validation_error", message)
 
 
-async def _unhandled(_: Request, exc: Exception) -> JSONResponse:
-    log.exception("Unhandled error", exc_info=exc)
-    return error_response(500, "internal_error", "Something went wrong on our side.")
+async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
+    # Caddy sets X-Request-ID in production. The same id goes in the log and back to the
+    # client, so a reported failure can be found in the logs.
+    request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+    log.exception(
+        "Unhandled error [request %s] %s %s",
+        request_id,
+        request.method,
+        request.url.path,
+        exc_info=exc,
+    )
+    response = error_response(500, "internal_error", "Something went wrong on our side.")
+    response.headers["X-Request-ID"] = request_id
+    return response
 
 
 def register_error_handlers(app: FastAPI) -> None:

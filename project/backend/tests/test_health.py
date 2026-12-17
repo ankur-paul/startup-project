@@ -59,3 +59,13 @@ async def test_unhandled_error_is_500_in_error_format() -> None:
     assert response.status_code == 500
     assert response.json()["error"]["code"] == "internal_error"
     assert "kaboom" not in response.text
+
+
+async def test_unhandled_error_logs_and_returns_request_id(caplog) -> None:
+    response = await _call("GET", "/boom", headers={"X-Request-ID": "req-abc"})
+    assert response.headers["X-Request-ID"] == "req-abc"
+    assert "request req-abc" in caplog.text
+
+    response = await _call("GET", "/boom")
+    request_id = response.headers["X-Request-ID"]
+    assert request_id and f"request {request_id}" in caplog.text

@@ -20,6 +20,15 @@ The API reloads when you edit code. The worker doesn't: run `docker compose rest
 The `db` service creates two databases on first start: `copilot` for the app and `copilot_test` for the tests.
 To start over with an empty database: `docker compose down -v`.
 
+## Production
+
+The live app is on AWS Lightsail (Mumbai) at https://52-66-161-51.sslip.io: `docker-compose.prod.yml` runs the
+database, API, worker and Caddy, which serves the frontend and proxies `/api` and `/files`. `docs/deploy.md` has
+the settings, deploying, updates and backups. After any deploy, run the end-to-end check with a smoke Teacher (never
+the real one): `SMOKE_EMAIL=... SMOKE_PASSWORD=... scripts/smoke.sh https://52-66-161-51.sslip.io/api`.
+
+After a route change, run `python scripts/export_openapi.py` and commit `openapi.json`.
+
 ## Migrations
 
 ```bash
