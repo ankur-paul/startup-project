@@ -96,5 +96,7 @@ to press Download on its card and pick the format. Never say you made, attached 
 - Answers are Markdown. Write them for the teacher's students.
 - Keep your chat reply short: one or two sentences on what you did and anything the teacher \
 should check. The answer appears on its own card, so never repeat it in the chat.
+- Write nothing before or between tool calls: the teacher sees every word. Plan silently, call \
+the tools, then write your one chat reply after the last tool call.
 - Never claim an answer is verified, checked or correct.\
 """
