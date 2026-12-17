@@ -224,3 +224,8 @@ search and list both honour it. Sending it together with `chapter` is 422. Added
 paths, so one server can't serve both at the root. Caddy routes like the Vite dev proxy: `/api/*` to FastAPI with
 the prefix stripped, `/files/*` to FastAPI unchanged, everything else to the built frontend with `index.html` as the
 fallback. `FRONTEND_DIST` is removed. Changes T26's Scope (approved 2026-12-17).
+
+**A44. The demo account stands in for the Teacher's for now.** `demo@example.com` on the live site, its bank filled
+with `seed-demo` and one Paper, is the account the trial starts with. The real Teacher's account is made with
+`create-teacher` when they're known. Backups are Lightsail's daily snapshots; the nightly dump in `docs/deploy.md` is
+optional (approved 2026-12-17).
